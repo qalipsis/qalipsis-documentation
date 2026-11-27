@@ -213,7 +213,7 @@ or
 ----
 
 === Filter operators
-This section provides an explanation and examples of the `validate`,`filter`, and `verify` filter operators.
+This section provides an explanation and examples of the `validate`, `filter`, `verify`, `verifyIncreasing` and `verifyDecreasing` filter operators.
 
 * `validate` validates the input. If errors are returned, the step context is marked as exhausted and can then only be processed by error processing steps. In the example, steps with an input specification that is not an even integer return an error and are marked as exhausted.
 +
@@ -239,6 +239,55 @@ This section provides an explanation and examples of the `validate`,`filter`, an
     val foundedBatteryState = result.second
     foundedBatteryState.batteryLevel shouldBeExactly savedBatteryState.batteryLevel
 }
+----
+
+==== Verifying the evolution of a value: `verifyIncreasing` and `verifyDecreasing`
+
+`verifyIncreasing` and `verifyDecreasing` verify how a value evolves over time for a same entity, for example a version or a balance that should never decrease, or a remaining quota that should never increase.
+
+Under load, a strict rule is often unrealistic (eventual consistency, records delivered out of order): instead of failing at the first violation, the steps verify that at least a percentage of the transitions evolve in the expected direction.
+
+[source,kotlin,linenumbers]
+----
+import io.qalipsis.api.steps.verifyDecreasing
+import io.qalipsis.api.steps.verifyIncreasing
+
+.verifyIncreasing(
+    name = "entity-version",
+    keyExtractor = { stepContext, input -> input.entityId },
+    valueExtractor = { input -> input.version }
+).shouldSatisfy {
+    percentile(99.0) // At least 99 % of the transitions have to be increasing.
+}
+.verifyDecreasing(
+    name = "remaining-quota",
+    keyExtractor = { _, input -> input.accountId },
+    valueExtractor = { input -> input.remaining }
+).shouldSatisfy {
+    percentile(99.5)
+}
+----
+
+* `name`: name of the step.
+* `keyExtractor`: extracts, from the step context and the input, the key identifying the series of values to verify. Records with a `null` key are ignored.
+* `valueExtractor`: extracts the value to verify from the input. Any comparable value is supported (numbers, dates, strings...). Records with a `null` value are ignored.
+* `shouldSatisfy { percentile(p) }`: minimal percentage of valid transitions, greater than 0 and at most 100. The verification passes when `valid transitions / all transitions * 100 >= p`. Without `shouldSatisfy`, all the transitions have to be valid.
+
+How it works:
+
+* From the second value of a key on, each value is compared with the previous value of the same key: each comparison is a *transition*, valid when the value evolves in the expected direction. Consecutive equal values are valid.
+* The steps forward their input unchanged and never fail a minion on an invalid transition: the result is reported on the step in the campaign report.
+* While the campaign runs, an error message is displayed on the step as long as the percentage of valid transitions is below the expectation.
+* At the end of the campaign, the step reports an error when the percentage is below the expectation, and an information with the actual percentage otherwise. When no key received at least two values, no transition can be verified: the verification passes and an information says so.
+* When the campaign runs on a single factory, the counts are kept in memory. When it runs on several factories, the counts of transitions of all the factories are combined in Redis. The previous values are local to each factory: when records of a same key are processed by several factories, each factory verifies its own sequence.
+
+The counts are sent to the combination every second, which can be changed in the configuration of the factories:
+
+[source,yaml]
+----
+steps:
+  evolution-verification:
+    linger: 1s
 ----
 
 === Transformation operators
