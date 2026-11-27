@@ -52,7 +52,8 @@ For high-load cluster, we recommend to come in touch with the QALIPSIS team for 
 
 === Installation
 
-Install Redis, either as a standalone instance or as a cluster, depending on your needs for load and availability.
+Install Redis 7.0 or later, either as a standalone instance or as a cluster, depending on your needs for load and availability.
+See <<Meters of a campaign running on several factories>> for older versions.
 
 The Redis nodes should be accessible from the QALIPSIS head and factories, since they convey the messages from ones to others. Check with your system administrator to ensure proper network configuration.
 
@@ -101,6 +102,83 @@ QALIPSIS uses the Redis Lettuce client to access Redis. You can learn more about
 ====
 Do not forget to restart your QALIPSIS instances after making changes to the Redis configuration.
 ====
+
+=== Meters of a campaign running on several factories
+
+When a campaign runs on several factories, each factory records the meters of its own minions.
+QALIPSIS combines these meters in Redis, so that the statistic steps, the campaign report and the time-series show the values of the whole campaign, not the ones of a single factory.
+The meters of a campaign running on a single factory are kept in memory, as in a standalone installation.
+
+==== How it works
+
+* The factories record the values locally, without any request to Redis; every second, each factory sends the changes of its meters to Redis in bulk.
+* Redis sums the values of all the factories for each meter, and also per scenario and for the whole campaign.
+* Each factory reads the combined values of its meters from Redis: a meter step sees the values of the other factories with a delay of about one second.
+* At the end of each period, Redis computes the values of the period once all the factories sent their values. Only one factory publishes them, so that the time-series contain each value once, and not once per factory.
+* The percentiles of the timers, distribution summaries and throughputs are computed with a relative accuracy of 1 %.
+* In a Redis cluster, the meters of a campaign are spread over 16 shards, distributed evenly over the nodes.
+
+The keys of the meters start with `qmeters:`. They are deleted at the end of the campaign, and expire if a factory stops before the end.
+
+==== Requirements
+
+The factories publish the values of the meters to each other with the https://redis.io/docs/latest/develop/interact/pubsub/#sharded-pubsub[sharded Pub/Sub], available since Redis 7.0.
+In a Redis cluster, a sharded message only reaches the node hosting its shard.
+
+With a Redis version older than 7.0, but at least 4.0, disable the sharded Pub/Sub in the factories, as shown below.
+The plain Pub/Sub then broadcasts each message to all the nodes of a Redis cluster, which increases the load on Redis.
+
+[NOTE]
+====
+Only Redis 7.0 and later versions are tested with QALIPSIS.
+====
+
+==== Configuration
+
+The meters are combined in Redis without any configuration.
+The following properties of the factories adjust the behavior:
+
+[cols="2,1,4", options="header"]
+|===
+| Property | Default | Description
+
+| `meters.redis.enabled`
+| `true`
+| Set to `false` to keep the meters of each factory in memory, even when a campaign runs on several factories. Each factory then only knows its own values.
+
+| `meters.redis.sharded-pub-sub`
+| `true`
+| Set to `false` to use the plain Pub/Sub on Redis versions older than 7.0.
+
+| `meters.redis.linger`
+| `1s`
+| Period between two sends of the meters to Redis. A shorter period reduces the delay to see the values of the other factories, but increases the load on Redis.
+
+| `meters.redis.shards`
+| `16`
+| Count of shards distributing the meters over the nodes of a Redis cluster.
+
+| `meters.redis.final-timeout`
+| `10s`
+| Maximal duration to wait for the final values of the meters at the end of the campaign, when another factory is late or stopped.
+
+| `meters.redis.keys-ttl`
+| `1m`
+| Expiration of the keys of the meters if the factories stop sending values, for example after a crash.
+
+| `meters.redis.registry-ttl`
+| `24h`
+| Expiration of the keys identifying the meters of a campaign.
+|===
+
+.Example of configuration in a factory, with a Redis version older than 7.0
+```yaml
+meters:
+  redis:
+    sharded-pub-sub: false
+```
+
+All the factories of a campaign must use the same values for `meters.redis.shards` and `meters.redis.sharded-pub-sub`.
 
 === Geographical distribution
 

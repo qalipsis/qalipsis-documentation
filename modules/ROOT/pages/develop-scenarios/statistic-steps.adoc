@@ -50,6 +50,7 @@ All statistic/meter steps share a common pattern:
 - They are created fluently on any `StepSpecification<*, INPUT, *>`.
 - They accept a name that uniquely identifies the meter.
 - They accept a block mapping (stepContext, input) to a numeric value to record.
+- The gauge step additionally accepts the operation to apply with that value: `GaugeOperation.SET`, the default, or `GaugeOperation.ADD`.
 - They support shouldSatisfy { ... } to declare expectations used for success/failure evaluation.
 
 === Statistics Step Specification
@@ -195,7 +196,33 @@ stepSpecification.counter(name = "requests") { ctx, input ->
 Unlike counters or timers, a gauge represents a point-in-time state rather than an accumulated value.
 Typical use cases include queue depth, memory usage, or connection counts.
 
+The `operation` argument of the gauge step tells what to do with the value returned by the block:
+
+[cols="1,3,2", options="header"]
+|===
+| Operation | Effect on the gauge | Typical values returned by the block
+
+| `GaugeOperation.SET` (default)
+| The value *replaces* the value of the gauge: the gauge holds the latest value returned by the block.
+| A level read from the tested system: queue depth, consumer lag, count of open connections.
+
+| `GaugeOperation.ADD`
+| The value is *added* to the value of the gauge, which holds the sum of all the values returned by the block. A negative value decreases the gauge.
+| A variation: items added to or removed from a queue, connections opened (`1.0`) or closed (`-1.0`).
+|===
+
+`GaugeOperation` is imported from `io.qalipsis.api.meters.steps.GaugeOperation`.
+
 Assertions are evaluated against the most recently recorded value, as well as any derived aggregates supported by the implementation.
+
+When a campaign runs on several factories, the gauge combines the values of all the factories by summing them: with `SET`, the sum of the latest value of each factory; with `ADD`, the sum of all the values returned by the block on all the factories.
+See xref:up-and-running/advanced-deployment-modes/cluster.adoc#_meters_of_a_campaign_running_on_several_factories[Meters of a campaign running on several factories].
+
+[IMPORTANT]
+====
+Until QALIPSIS 0.18.5, the gauge step always added the values returned by the block to the gauge.
+When upgrading, pass `operation = GaugeOperation.ADD` to the gauge steps relying on this behavior.
+====
 
 === Example
 
@@ -206,6 +233,19 @@ stepSpecification.gauge(name = "queue-depth") { ctx, input ->
 }.shouldSatisfy {
     value.isEqual(13.0) // Fail if the latest value != 13.0.
     value.isLessThanOrEqual(20.0) // Fail if the latest value > 20.0.
+}
+----
+
+The same step, when the input only carries the variation of the queue depth since the previous record:
+
+[source,kotlin]
+----
+import io.qalipsis.api.meters.steps.GaugeOperation
+
+stepSpecification.gauge(name = "queue-depth", operation = GaugeOperation.ADD) { ctx, input ->
+    input.addedItems.toDouble()
+}.shouldSatisfy {
+    value.isLessThanOrEqual(20.0) // Fail if the sum of the variations > 20.0.
 }
 ----
 
