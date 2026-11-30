@@ -194,7 +194,7 @@ a| Configures the database connection pool for the step. The same block is avail
 *Applicable Steps:* Poll, Search, Save +
 *Optional/Required:* Required unless inherited from `defaults` +
 *Data Type:* Lambda with receiver `SqlConnection` +
-*Default Value:* `SqlConnection(host = "localhost", port = -1, database = null, username = null, password = null, maxSize = 1, maxIdleTime = Duration.ofMinutes(1), maxCreateConnectionTime = Duration.ofMillis(5000), applicationName = "sql", options = emptyMap())` +
+*Default Value:* `SqlConnection(host = "localhost", port = -1, database = null, username = null, password = null, maxSize = 1, maxIdleTime = Duration.ofMinutes(1), maxCreateConnectionTime = Duration.ofMillis(5000), applicationName = "sql", ssl = false, options = emptyMap())` +
 +
 .Example
 [source,kotlin]
@@ -337,7 +337,7 @@ connection {
 ----
 
 | `connection.applicationName`
-a| Optional application name stored on the `SqlConnection` configuration object.
+a| Name of the application reported to the database, for example in `pg_stat_activity`. Only PostgreSQL uses it.
 +
 *Applicable Steps:* Poll, Search, Save +
 *Optional/Required:* Optional +
@@ -352,8 +352,27 @@ connection {
 }
 ----
 
+| `connection.ssl`
+a| Encrypts the connections with TLS (R2DBC option `ssl`). The driver verifies the certificate of the server against the trust store of the JVM, which accepts the certificates of public authorities such as Let's Encrypt. PostgreSQL also verifies that the certificate matches `host` (`sslMode=verify-full`).
+
+To change how the certificate is verified, set the options of the driver in `options`, for example `sslMode` and `sslRootCert` for PostgreSQL.
++
+*Applicable Steps:* Poll, Search, Save +
+*Optional/Required:* Optional +
+*Data Type:* `Boolean` +
+*Default Value:* `false` +
++
+.Example
+[source,kotlin]
+----
+connection {
+    host = "db.example.com"
+    ssl = true
+}
+----
+
 | `connection.options`
-a| Optional extra options stored on the `SqlConnection` configuration object.
+a| Additional options of the R2DBC driver of the dialect, passed as they are to the connection factory. They take precedence over the other properties of `connection`. See the documentation of the driver for the available options, for example https://github.com/pgjdbc/r2dbc-postgresql#connection-factory-discovery[r2dbc-postgresql].
 +
 *Applicable Steps:* Poll, Search, Save +
 *Optional/Required:* Optional +
@@ -364,7 +383,9 @@ a| Optional extra options stored on the `SqlConnection` configuration object.
 [source,kotlin]
 ----
 connection {
-    options = mapOf("key1" to "value1")
+    ssl = true
+    // Encrypts the connection, but trusts the certificate signed by the authority in the file.
+    options = mapOf("sslMode" to "verify-ca", "sslRootCert" to "/etc/ssl/my-authority.pem")
 }
 ----
 
