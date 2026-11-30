@@ -38,14 +38,48 @@ The token is shown only once at creation. Store it safely, as documented in the 
 The bootstrap project ships preconfigured with the QALIPSIS Gradle plugins.
 
 . Download and initialize the project as described in the xref:get-started/bootstrap.adoc[bootstrap section].
-. Apply the xref:get-started/gradle-plugin.adoc#_with_the_cloud_plugin[cloud plugin] and set its properties, typically in `gradle.properties` at the root of your project or in your Gradle user home (`~/.gradle/gradle.properties` on Linux and macOS, `%USERPROFILE%\.gradle\gradle.properties` on Windows):
+. Set the token in the `gradle.properties` of your Gradle user home, outside of your project so that it is never committed: `~/.gradle/gradle.properties` on Linux and macOS, `%USERPROFILE%\.gradle\gradle.properties` on Windows (for example `C:\Users\<you>\.gradle\gradle.properties`).
 +
-[source,properties,linenumbers]
+Run the command of your system, after replacing `<your-api-key>` with the token created above. It creates the folder if it does not exist and appends the property, with comments explaining it, at the end of the file. The file is created if needed, and its existing content is kept.
++
+.Linux and macOS
+[source,bash]
 ----
-qalipsis.cloud.registry.token=<your-api-token>
+mkdir -p ~/.gradle
+cat >> ~/.gradle/gradle.properties <<'EOF'
+
+# QALIPSIS Cloud: API key of the Gradle plugin io.qalipsis.cloud, to deploy your scenarios.
+# Keep it secret and never commit it. Manage your keys on https://app.qalipsis.io/tokens
+qalipsis.cloud.registry.token=<your-api-key>
+EOF
 ----
 +
-Paste the token created above into `qalipsis.cloud.registry.token`.
+.Windows (PowerShell)
+[source,powershell]
+----
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.gradle" | Out-Null
+Add-Content -Encoding ASCII -Path "$env:USERPROFILE\.gradle\gradle.properties" -Value @(
+  ''
+  '# QALIPSIS Cloud: API key of the Gradle plugin io.qalipsis.cloud, to deploy your scenarios.'
+  '# Keep it secret and never commit it. Manage your keys on https://app.qalipsis.io/tokens'
+  'qalipsis.cloud.registry.token=<your-api-key>'
+)
+----
++
+.Windows (Command Prompt): the `^` before `<` and `>` escape the placeholder; remove them with it
+[source,bat]
+----
+if not exist "%USERPROFILE%\.gradle" mkdir "%USERPROFILE%\.gradle"
+(
+echo.
+echo # QALIPSIS Cloud: API key of the Gradle plugin io.qalipsis.cloud, to deploy your scenarios.
+echo # Keep it secret and never commit it. Manage your keys on https://app.qalipsis.io/tokens
+echo qalipsis.cloud.registry.token=^<your-api-key^>
+) >> "%USERPROFILE%\.gradle\gradle.properties"
+----
++
+After a sign-up to the free trial, the welcome page of QALIPSIS Cloud shows the same commands, already filled with the API key created for you.
+. Apply the xref:get-started/gradle-plugin.adoc#_with_the_cloud_plugin[cloud plugin]. Set the token first: the plugin cannot be applied without it.
 
 [NOTE]
 ====
