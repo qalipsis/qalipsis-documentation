@@ -57,6 +57,8 @@ When a QALIPSIS local run task is executed, text reports are automatically creat
 
 QALIPSIS can generate HTML reports that provide a structured, interactive view of the test execution, including detailed results and published metrics.
 
+The meters are displayed at the level matching their tags: the meters without scenario at the campaign level, the meters of a scenario without step at the scenario level, and the others with their step.
+
 The HTML report can be enabled by setting the configuration property `report.export.html.enabled: true`, and the output location can be defined by setting `report.export.html.folder` to a folder that will contain one HTML file per executed campaign.
 
 In the GUI, the HTML report is accessible from the details page of a specific campaign. A download button is available in the top-right corner of the page to retrieve the HTML report of the displayed campaign.
