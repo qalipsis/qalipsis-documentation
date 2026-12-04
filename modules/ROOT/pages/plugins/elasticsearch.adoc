@@ -754,7 +754,8 @@ a|Maximum number of documents retrieved by a single request. It cannot exceed th
 
 The following specificities apply to the data read from Elasticsearch:
 
-* The fields of the meters are the statistics stored by the publisher: `count`, `total`, `total_time`, `mean`, `max`, `value` and the percentiles, named `percentile_<percentage>` (for example `percentile_99_9` for 99.9 %). The durations of the timers are expressed in microseconds.
+* The fields of the meters are the statistics stored by the publisher: `count`, `total`, `total_time`, `mean`, `max`, `value` and the percentiles, named `percentile_<percentage>`, with an underscore as decimal separator (for example `percentile_99_9` for 99.9 % and `percentile_90_05` for 90.05 %).
+  The percentages having a zero right after the decimal separator were stored under an ambiguous name by the former versions of QALIPSIS (`percentile_905` for 90.05 %): these values are listed under their raw name and are not displayed as percentiles. The durations of the timers are expressed in microseconds.
 * The fields of the events are `level`, `message`, `error`, `stack-trace`, `boolean`, `number`, `date`, `duration` (in seconds), `point`, `numeric-range`, `values` and `value`.
 * The values of the tags and the names are stored in lowercase by the index templates: the tag values proposed in the data series designer are in lowercase, and the filters on them are case-insensitive.
 * The records listed in the reports are read from the `_source` of the documents: keep `store-source` enabled on the publishers (default).
