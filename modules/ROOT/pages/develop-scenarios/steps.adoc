@@ -176,7 +176,7 @@ Out-of-the-box QALIPSIS operators perform a variety of functions including data 
 Some of the commonly used operators are defined in this section.
 
 === Timing operators
-This section provides an explanation and examples  of the `delay`, `pace`, `acceleratingPace`, and `constantPace` timing operators.
+This section provides an explanation and examples  of the `delay`, `randomDelay`, `pace`, `acceleratingPace`, and `constantPace` timing operators.
 
 * `delay` adds a constant delay before executing the next step, keeping the same execution pace as the previous step. In the example, the `delay` between steps is set to `123` MS.
 +
@@ -184,6 +184,24 @@ This section provides an explanation and examples  of the `delay`, `pace`, `acce
 ----
 .delay(Duration.ofMillis(123)) 
 ----
+
+* `randomDelay` adds a delay drawn at random for each execution before executing the next step. The delay is between a
+minimum, which defaults to `0` and cannot be negative, and a maximum, which defaults to `1` second, must be at least
+`1` MS long and cannot be shorter than the minimum. Both bounds are inclusive and the precision is one millisecond: bounds
+with a fraction of millisecond are truncated. In the example, each execution is
+delayed between `50` and `200` MS.
++
+[source,kotlin,linenumbers]
+----
+.randomDelay(min = Duration.ofMillis(50), max = Duration.ofMillis(200))
+----
+or, with the bounds in milliseconds:
++
+[source,kotlin,linenumbers]
+----
+.randomDelay(50, 200)
+----
+Without argument, `.randomDelay()` delays each execution between `0` and `1` second.
 
 * `pace` ensures that the next step is executed at an expected pace, whatever the pace of the input is. The calculation applies independently to each minion. In the following examples, the `pace` is set to `10` MS.
 +
