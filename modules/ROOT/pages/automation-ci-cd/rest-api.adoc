@@ -82,7 +82,7 @@ Content-Type: application/json
 <1> The name of the campaign to create.
 <2> The speed factor to apply to the campaign. 1 is normal speed, more than 1 is faster, and between 0 and 1 is slower.
 <3> Time to wait (in milliseconds) before the first minion is executed when everything is ready, it should take the latency of the factories into consideration for an optimal synchronization.
-<4> Whether to enable hard timeout for the campaign, which immediately stops all minions if the campaign exceeds the specified duration, then generates an error. A soft timeout would allow the campaign to finish gracefully.
+<4> Whether the timeout of the campaign is hard. A hard timeout immediately stops all the minions when the campaign exceeds the specified duration: the records still in progress are counted as failed executions and the campaign is aborted. A soft timeout lets the minions finish their current execution workflow, without counting the interrupted records as failures.
 <5> The configuration of the scenario to execute (in this case, "http-ok"). There can be multiple scenarios defined within a campaign, each with its own configuration.
 <6> The number of minions to use for the scenario, which relevance depends on the specific execution profile (see below).
 <7> The zones distribution for the scenario (optional), using the zones keys referencing the percentage of load (within the scenario) to execute in it. The sum of all zone percentages must equal 100%. When no zone is configured, the default distribution will be applied and any factory embedding the scenario might be used.

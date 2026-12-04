@@ -42,7 +42,11 @@ Attempting to submit an invalid configuration keeps the user on the wizard and h
 
 Back to the campaign wizard, further configuration options are available by clicking the cog on the top-right corner:
 
-* A **timeout** — maximum allowed duration; the campaign is aborted if this is exceeded. Soft timeout means that the minions will finish their current execution workflow before aborting, while hard timeout will immediately stop all minions.
+* A **timeout** — maximum allowed duration; the campaign is aborted if this is exceeded.
+** With a *hard* timeout, all the minions are stopped immediately. The records they were still processing, or had not processed yet, are counted as failed executions of the steps they did not reach, and the campaign is reported as aborted.
+** With a *soft* timeout, the minions finish their current execution workflow before the campaign stops. The records that could not be processed because their minion was stopped are not counted as failures.
++
+When a minion completes while some of its records are still in progress, these records are reported as an error on the step they did not reach, and the campaign is reported as failed.
 * An optional **schedule** — future or recurring start time.
 
 == Campaign details
