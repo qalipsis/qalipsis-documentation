@@ -595,6 +595,173 @@ a|URL of the HTTP proxy to use to access Elasticsearch. Useful when an alternati
 
 |===
 
+=== Reading the data in the head
+
+The head can read the meters and events stored in Elasticsearch, in order to build the data series and the reports of the campaigns.
+When enabled, the providers:
+
+* propose the names, the fields and the tags of the meters and events when designing a data series,
+* compute the data series displayed in the charts of the reports, and list the corresponding records,
+* list the meters of a campaign in the execution reports,
+* estimate the storage used by a tenant in the indices.
+
+Without any provider, the head cannot display any time-series data.
+
+Configure the providers in the head configuration (or the standalone configuration), independently of the publishers: a factory only publishes, a head only reads.
+Each provider can be enabled on its own, for example to read only the meters.
+
+NOTE: Only one plugin can provide the time-series data to the head. Do not enable the providers of several plugins (for example Elasticsearch and TimescaleDB) at the same time.
+
+.Example configuration file (YAML)
+[source,yaml,linenumbers]
+----
+events:
+  provider:
+    elasticsearch:
+      enabled: true
+      urls:
+        - http://localhost:9200
+      path-prefix: /
+      index-prefix: qalipsis-events
+      username:
+      password:
+      proxy:
+      query-timeout: PT20S
+      max-records: 10000
+
+meters:
+  provider:
+    elasticsearch:
+      enabled: true
+      urls:
+        - http://localhost:9200
+      path-prefix: /
+      index-prefix: qalipsis-meters
+      username:
+      password:
+      proxy:
+      query-timeout: PT20S
+      max-records: 10000
+----
+
+The parameters used to configure the reading of the meters from Elasticsearch are described in the table below.
+
+[cols="1,4" options="header"]
+|===
+| *Parameter*
+| *Description*
+
+|`meters.provider.elasticsearch.enabled`
+a|Activates the reading of the meters stored in Elasticsearch by the head. Must be set to `true` to enable the provider. +
+*Data Type:* Boolean +
+*Default Value:* `false`
+
+|`meters.provider.elasticsearch.urls`
+a|List of URLs to the Elasticsearch instances. +
+*Data Type:* List of String +
+*Default Value:* `[http://localhost:9200]`
+
+|`meters.provider.elasticsearch.path-prefix`
+a|Prefix prepended to the URL paths sent to Elasticsearch. +
+*Data Type:* String +
+*Default Value:* `/`
+
+|`meters.provider.elasticsearch.index-prefix`
+a|Prefix of the indices to read. It must match the `index-prefix` of the meters publisher: the provider reads the indices named `<index-prefix>-*`. +
+*Data Type:* String +
+*Default Value:* `qalipsis-meters`
+
+|`meters.provider.elasticsearch.username`
+a|Name of the user for basic authentication when connecting to Elasticsearch. +
+*Data Type:* String +
+*Default Value:* None
+
+|`meters.provider.elasticsearch.password`
+a|Password of the user for basic authentication when connecting to Elasticsearch. +
+*Data Type:* String +
+*Default Value:* None
+
+|`meters.provider.elasticsearch.proxy`
+a|URL of the HTTP proxy to use to access Elasticsearch. +
+*Data Type:* String +
+*Default Value:* None
+
+|`meters.provider.elasticsearch.query-timeout`
+a|Maximum duration of the execution of the query of a single data series. A data series exceeding it is missing from the result, without affecting the others. +
+*Data Type:* Positive duration +
+*Default Value:* `PT20S`
+
+|`meters.provider.elasticsearch.max-records`
+a|Maximum number of documents retrieved by a single request. It cannot exceed the `max_result_window` of the indices. The snapshots of a data series are read with as many requests as necessary, so that none of them is missing. +
+*Data Type:* Positive integer, up to `10000` +
+*Default Value:* `10000`
+
+|===
+
+The parameters used to configure the reading of the events from Elasticsearch are described in the table below.
+
+[cols="1,4" options="header"]
+|===
+| *Parameter*
+| *Description*
+
+|`events.provider.elasticsearch.enabled`
+a|Activates the reading of the events stored in Elasticsearch by the head. Must be set to `true` to enable the provider. +
+*Data Type:* Boolean +
+*Default Value:* `false`
+
+|`events.provider.elasticsearch.urls`
+a|List of URLs to the Elasticsearch instances. +
+*Data Type:* List of String +
+*Default Value:* `[http://localhost:9200]`
+
+|`events.provider.elasticsearch.path-prefix`
+a|Prefix prepended to the URL paths sent to Elasticsearch. +
+*Data Type:* String +
+*Default Value:* `/`
+
+|`events.provider.elasticsearch.index-prefix`
+a|Prefix of the indices to read. It must match the `index-prefix` of the events publisher: the provider reads the indices named `<index-prefix>-*`. +
+*Data Type:* String +
+*Default Value:* `qalipsis-events`
+
+|`events.provider.elasticsearch.username`
+a|Name of the user for basic authentication when connecting to Elasticsearch. +
+*Data Type:* String +
+*Default Value:* None
+
+|`events.provider.elasticsearch.password`
+a|Password of the user for basic authentication when connecting to Elasticsearch. +
+*Data Type:* String +
+*Default Value:* None
+
+|`events.provider.elasticsearch.proxy`
+a|URL of the HTTP proxy to use to access Elasticsearch. +
+*Data Type:* String +
+*Default Value:* None
+
+|`events.provider.elasticsearch.query-timeout`
+a|Maximum duration of the execution of the query of a single data series. A data series exceeding it is missing from the result, without affecting the others. +
+*Data Type:* Positive duration +
+*Default Value:* `PT20S`
+
+|`events.provider.elasticsearch.max-records`
+a|Maximum number of documents retrieved by a single request. It cannot exceed the `max_result_window` of the indices. +
+*Data Type:* Positive integer, up to `10000` +
+*Default Value:* `10000`
+
+|===
+
+The following specificities apply to the data read from Elasticsearch:
+
+* The fields of the meters are the statistics stored by the publisher: `count`, `total`, `total_time`, `mean`, `max`, `value` and the percentiles, named `percentile_<percentage>` (for example `percentile_99_9` for 99.9 %). The durations of the timers are expressed in microseconds.
+* The fields of the events are `level`, `message`, `error`, `stack-trace`, `boolean`, `number`, `date`, `duration` (in seconds), `point`, `numeric-range`, `values` and `value`.
+* The values of the tags and the names are stored in lowercase by the index templates: the tag values proposed in the data series designer are in lowercase, and the filters on them are case-insensitive.
+* The records listed in the reports are read from the `_source` of the documents: keep `store-source` enabled on the publishers (default).
+* The meters of a data series are not aggregated again: the values of the snapshots are displayed as published.
+* The standard deviation of the events is the sample standard deviation, as with the other storages: it has no value for a time-bucket containing a single record.
+* Elasticsearch 6.x is supported for the publication, but the reading is only tested with Elasticsearch 7 and later.
+
 //-
 Reference Documentation::
 Refer to xref:up-and-running/configuration/monitoring-test-campaigns.adoc[Monitoring test campaigns] for a further explanation of the meter and event parameter values.
