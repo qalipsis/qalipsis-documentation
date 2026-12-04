@@ -14,7 +14,7 @@ Each row shows:
 * **Field name** — the metric or event field to be visualized.
 * **Value name** — the source metric or event key sampled from QALIPSIS.
 * **Aggregation** — `COUNT`, `AVERAGE`, `SUM`, `MIN`, `MAX`, `PERCENTILE_75`, `PERCENTILE_99`, … Meters cannot be aggregated, as they are already aggregations.
-* **Sharing mode** — `NONE`, `READ` or `WRITE`. Controls whether other users in the tenant can see and edit the series. Only relevant for the commercial edition and above.
+* **Sharing mode** — `NONE`, `READONLY` (default) or `WRITE`. Controls whether other users in the tenant can see and edit the series. Only relevant for the commercial edition and above.
 
 Column headers are sortable and the search input filters by owner, display name and value name.
 
