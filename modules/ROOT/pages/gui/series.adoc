@@ -34,7 +34,7 @@ The form collects:
 * The **value name** — the metric key to read.
 * The **field name** — the metric or event field to be visualized.
 * The **aggregation operation** applied over the time buckets — relevant for events only.
-* Optional **filters** on tags to narrow the source dataset — some meters carry additional metadata in their tags while sharing the same key name.
+* Optional **filters** to narrow the source dataset. A filter on a field of the events or meters (for example `number` for the events, `count` for the meters) applies to the value of that field and supports the comparison operators. Any other filter applies to a tag — some meters carry additional metadata in their tags while sharing the same key name. Prefix the name with `tag.` to filter on a tag having the same name as a field.
 * A **colour** to render the series on charts.
 * The **sharing mode** — for the commercial edition and above only.
 
