@@ -672,5 +672,5 @@ a|Maximal duration of a single query. A data series whose query fails or times o
 * With the basic authentication, the session opened in InfluxDB is renewed automatically when InfluxDB refuses it, for example after a restart of InfluxDB. Prefer an API token in production.
 * The events are aggregated in time buckets aligned on the timeframe of the data series. The percentiles are estimated with the T-Digest algorithm of InfluxDB.
 * The values of the meters are not aggregated: the values of each period are returned as recorded, and the value of the whole campaign as summary.
-* The meters publisher lets InfluxDB set the time of the meter records when they are received, which can slightly differ from the time when the snapshots were taken.
+* The meter records are stored with the time when their snapshots were taken.
 * InfluxDB does not provide the storage used by a part of a bucket: the storage used by a tenant is estimated from the number of values it stored.
