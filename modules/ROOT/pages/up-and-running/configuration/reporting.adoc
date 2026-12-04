@@ -15,6 +15,8 @@ When the xref:up-and-running/configuration/configure-data-storage.adoc[data stor
 
 Note that the reports do not contain any analytics information and only reflect the overall state of the tests.
 
+When the storage of the time-series data is not available, the campaign details and the reports are still provided, without the meters. The missing meters are reported in the logs of the head.
+
 You can access the reports via the GUI or REST API.
 
 * `GET /api/campaigns?sort=creation:desc`: will return the list of campaigns ordered by their creation date descending.
