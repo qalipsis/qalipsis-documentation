@@ -1,7 +1,7 @@
 = Jackson plugin [.badge.oss]## ##[.badge.commercial]## ##[.badge.cloud]## ##
 
 == Overview
-The Jackson plugin supports reading a (https://github.com/FasterXML/jackson[JSON, XML or CSV]) file and converting the data to an object.
+The Jackson plugin supports reading a (https://github.com/FasterXML/jackson[JSON, XML or CSV]) file and converting the data to an object, as well as serializing the records of a scenario to JSON and deserializing them from JSON.
 
 Technologies addressed::
 https://github.com/FasterXML/jackson[Class JsonMapper]
@@ -154,6 +154,35 @@ jackson().jsonToObject(PojoForTest::class) {
 
 Tip::
 Only one path (`classpath(path)`, `file(path)`, or `url(url)`) to the resource is allowed for each `jsonToObject` or `jsonToMap` step.
+
+Reference documentation::
+Refer to the https://github.com/FasterXML/jackson[jackson] documentation for further configuration and parameter information.
+
+=== jsonize and dejsonize
+The `jsonize` step serializes each input as JSON. The `dejsonize` step deserializes each JSON input, either into an instance of the specified class or, when no class is specified, into a `Map`.
+
+Ancestor::
+Step
+
+Functionality::
+The `jsonize` step converts its input into a JSON `String` and pushes it to the next step. +
+The `dejsonize` step accepts a JSON input provided as a `String` (or any `CharSequence`) or a `ByteArray`, converts it into an instance of the specified class, or into a `Map<String, Any?>` without class, and pushes it to the next step. Any other type of input, as well as the JSON literal `null`, fails the step execution.
+
+Example::
++
+[source,kotlin,linenumbers]
+----
+.jackson().jsonize()
+.jackson().dejsonize(BatteryState::class) {
+   mapper {
+      disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+   }
+}
+.jackson().dejsonize() // Deserializes into a Map.
+----
+
+Tip::
+The mapper is created once when the scenario starts, not for each record.
 
 Reference documentation::
 Refer to the https://github.com/FasterXML/jackson[jackson] documentation for further configuration and parameter information.
@@ -372,6 +401,21 @@ mapper { xmlMapper ->
     xmlMapper.configure(
         com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false
     )
+}
+----
+
+|`mapper { ... }`
+a| Configures the builder of the `JsonMapper` used to serialize or deserialize the records. The block is executed on a `JsonMapper.Builder` on which `KotlinModule`, `JavaTimeModule`, `Jdk8Module`, and `BeanIntrospectionModule` are already registered. +
+*Applicable Steps:* jsonize, dejsonize +
+*Optional/Required:* Optional +
+*Data Type:* `JsonMapper.Builder.() -> Unit` +
+*Default Value:* No-op lambda `{}` +
+
+.Example
+[source,kotlin,linenumbers]
+----
+mapper {
+    enable(com.fasterxml.jackson.databind.SerializationFeature.INDENT_OUTPUT)
 }
 ----
 
