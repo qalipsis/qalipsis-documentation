@@ -669,7 +669,7 @@ a|Maximal duration of a single query. A data series whose query fails or times o
 * The fields of the events are `message`, `error`, `date`, `range`, `other`, `boolean`, `number`, `duration_nanos` (in nanoseconds), `latitude` and `longitude`.
 * The tags `minion`, `isexhausted`, `istail`, `iteration` and `previous-step` of the events, and `minion` and `dag` of the meters are not proposed to build the data series, because of their high cardinality. They remain available in the records.
 * The filters `IS_NOT`, `IS_NOT_IN` and `IS_NOT_LIKE` on a tag only keep the records having this tag, with a different value.
-* With the basic authentication, the session opened in InfluxDB is renewed automatically when InfluxDB refuses it, for example after a restart of InfluxDB. Prefer an API token in production.
+* With the basic authentication, the session opened in InfluxDB by the publishers and the data providers is renewed automatically when InfluxDB refuses it, for example after a restart of InfluxDB.
 * The events are aggregated in time buckets aligned on the timeframe of the data series. The percentiles are estimated with the T-Digest algorithm of InfluxDB.
 * The values of the meters are not aggregated: the values of each period are returned as recorded, and the value of the whole campaign as summary.
 * The meter records are stored with the time when their snapshots were taken.
