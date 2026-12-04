@@ -164,3 +164,14 @@ In autostart mode, you will probably want to specify some details that you can p
 - `campaign.minions-count-per-scenario`: count of minions to use for each scenario  (cannot be used with `campaign.minions-factor`), defaults to the count defined in the scenario code
 - `campaign.minions-factor`: factor to multiply the count of minions defined in each scenario (cannot be used with `campaign.minions-count-per-scenario`), defaults to the count defined in the scenario code
 - `campaign.speed-factor`: factor to multiply the ramp-up speed defined in each scenario, defaults to the speed defined in the scenario code
+- `runtime.interruption-timeout`: maximal duration to wait for the campaign to be aborted and its reports to be published when the process is interrupted, defaults to `30s`
+
+==== Interrupting a campaign in autostart mode
+
+When you press kbd:[Ctrl+C] (or the process receives a `SIGINT` or `SIGTERM` signal, for example from `docker stop` or Kubernetes) while a campaign is running in autostart mode, QALIPSIS does not stop immediately: it aborts the campaign (hard abort), stops the minions, releases the factories, publishes the reports (console, HTML, JUnit, database...) and flushes the meters before the process exits.
+
+The campaign is reported as aborted, and the process exits with the same exit code as any other aborted campaign.
+
+If these operations do not complete within `runtime.interruption-timeout` (default `30s`), the process exits without waiting any longer.
+
+NOTE: When the process is stopped by an orchestrator, make sure that its grace period (10 seconds by default for `docker stop`) is long enough for the campaign to be properly closed.
