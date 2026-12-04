@@ -178,7 +178,7 @@ Some of the commonly used operators are defined in this section.
 === Timing operators
 This section provides an explanation and examples  of the `delay`, `randomDelay`, `pace`, `acceleratingPace`, and `constantPace` timing operators.
 
-* `delay` adds a constant delay before executing the next step, keeping the same execution pace as the previous step. In the example, the `delay` between steps is set to `123` MS.
+* `delay` adds a constant delay before executing the next step, keeping the same execution pace as the previous step. The delay must be at least 1 ms long, and its precision is one millisecond: a fraction of millisecond is ignored. In the example, the `delay` between steps is set to `123` MS.
 +
 [source,kotlin,linenumbers]
 ----
