@@ -219,6 +219,39 @@ GET /campaigns/wiugcwe34544
 
 The time-series data of the campaigns (events and meters) are available through the data series you defined.
 
+=== Aggregating time-series data
+The endpoint GET `/time-series/aggregate` returns the aggregated values of the data series passed in `series`, for the campaigns passed in `campaigns`.
+You can narrow the results with `scenarios`, `zones`, `from` and `until` (ISO-8601 instants), and set the size of the time-buckets with `timeframe` (ISO-8601 duration).
+
+To protect the storage, QALIPSIS adjusts the request when necessary:
+
+* the window is narrowed to the start and end of the selected campaigns,
+* the timeframe is raised to a minimum that depends on the duration of the longest selected campaign, so that it is split into at most about 400 buckets.
+
+The values actually applied are returned in the response headers:
+
+[cols="1,3"]
+|===
+|Header |Content
+
+|`X-Applied-From`
+|Start of the applied window, as ISO-8601 instant.
+
+|`X-Applied-Until`
+|End of the applied window, as ISO-8601 instant.
+
+|`X-Applied-Timeframe`
+|Size of the applied time-buckets, as ISO-8601 duration.
+|===
+
+The headers are absent when no data could be queried, for example when no campaign or data series matches the request.
+
+.Example
+This requests 1-minute buckets; when the campaign lasted 30 hours, the response contains 5-minute buckets and the header `X-Applied-Timeframe: PT5M`.
+```
+GET /time-series/aggregate?series=my-series&campaigns=wiugcwe34544&timeframe=PT1M
+```
+
 === Searching time-series records
 The endpoint GET `/time-series/search` returns the individual records of the data series passed in `series`, for the campaigns passed in `campaigns`, between `from` and `until` (both required, as ISO-8601 instants).
 You can narrow the results with `scenarios` and `zones`.
@@ -227,6 +260,8 @@ The records are paginated with `page` (0-based, default 0) and `size` (default 5
 The parameter `sort` sets the order of the records by time: `asc` (oldest first) or `desc` (newest first), case-insensitive.
 When omitted, the order of the time-series data provider applies, generally descending.
 Any other value is refused with the status 400.
+
+The response contains the same `X-Applied-From`, `X-Applied-Until` and `X-Applied-Timeframe` headers as the aggregation.
 
 .Example
 This returns the first 100 records of the campaign, oldest first.
