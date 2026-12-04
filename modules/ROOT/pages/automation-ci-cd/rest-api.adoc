@@ -215,6 +215,25 @@ This will return the summary state of the specified campaign.
 GET /campaigns/wiugcwe34544
 ```
 
+== Time-series data [.badge.oss]## ##[.badge.commercial]## ##[.badge.cloud]## ##
+
+The time-series data of the campaigns (events and meters) are available through the data series you defined.
+
+=== Searching time-series records
+The endpoint GET `/time-series/search` returns the individual records of the data series passed in `series`, for the campaigns passed in `campaigns`, between `from` and `until` (both required, as ISO-8601 instants).
+You can narrow the results with `scenarios` and `zones`.
+The records are paginated with `page` (0-based, default 0) and `size` (default 500, at most 10000).
+
+The parameter `sort` sets the order of the records by time: `asc` (oldest first) or `desc` (newest first), case-insensitive.
+When omitted, the order of the time-series data provider applies, generally descending.
+Any other value is refused with the status 400.
+
+.Example
+This returns the first 100 records of the campaign, oldest first.
+```
+GET /time-series/search?series=my-series&campaigns=wiugcwe34544&from=2026-12-01T10:00:00Z&until=2026-12-01T11:00:00Z&size=100&sort=asc
+```
+
 == Scheduling a campaign (repeatable or not) [.badge.oss]## ##[.badge.commercial]## ##[.badge.cloud]## ##
 
 === HTTP request
