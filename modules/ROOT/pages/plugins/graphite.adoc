@@ -605,3 +605,152 @@ a|Prefix prepended to every event name when publishing to Graphite. +
 //-
 Reference Documentation::
 Refer to xref:up-and-running/configuration/monitoring-test-campaigns.adoc[Monitoring test campaigns] for a further explanation of the meter and event parameter values.
+
+== Data providers
+
+The head can read the meters and events stored in Graphite, in order to provide data series, charts, record tables and the meters of the campaign reports.
+Without data provider, the head can neither propose the names, fields and tags of the meters and events when designing a data series, nor show their values.
+
+The providers are configured in the head configuration (or the standalone one), independently of the publishers: a factory only exports the data, while a head only reads them.
+Each provider is enabled separately, so that the head can read the events, the meters, or both from Graphite.
+Only one plugin should provide the data series of the head: do not enable the data providers of several plugins at the same time.
+
+The providers read the data through the HTTP API of Graphite-web (`/render` and the tags API), which generally listens on another port than the plaintext or pickle receivers of Carbon used by the publishers.
+
+.Example configuration file (YAML)
+[source,yaml,linenumbers]
+----
+meters:
+  provider:
+    graphite:
+      enabled: true
+      url: http://localhost:8080
+      prefix: qalipsis.
+      query-timeout: PT20S
+      campaign-meters-lookback: P7D
+
+events:
+  provider:
+    graphite:
+      enabled: true
+      url: http://localhost:8080
+      prefix: qalipsis.
+      username: qalipsis_user
+      password: qalipsis-pwd
+      query-timeout: PT20S
+----
+
+=== Meters
+
+The parameters used to configure the reading of the meters from Graphite are described in the table below.
+
+[cols="1,4" options="header"]
+|===
+| *Parameter*
+| *Description*
+
+|`meters.provider.graphite.enabled`
+a|Activates the reading of the meters from Graphite by the head. Must be set to `true` to enable the provider. +
+*Data Type:* Boolean +
+*Default Value:* `false`
+
+|`meters.provider.graphite.url`
+a|Root URL of the HTTP API of Graphite-web. +
+*Data Type:* String +
+*Default Value:* `http://localhost:8080`
+
+|`meters.provider.graphite.prefix`
+a|Prefix of the metric names, identical to the one configured in `meters.export.graphite.prefix`. +
+*Data Type:* String +
+*Default Value:* `qalipsis.`
+
+|`meters.provider.graphite.username`
+a|Name of the user for the basic authentication to Graphite-web, if required. +
+*Data Type:* String +
+*Default Value:* None
+
+|`meters.provider.graphite.password`
+a|Password of the user for the basic authentication to Graphite-web, if required. +
+*Data Type:* String +
+*Default Value:* None
+
+|`meters.provider.graphite.query-timeout`
+a|Maximal duration of a single query, beyond which its result is ignored. +
+*Data Type:* Duration +
+*Default Value:* `PT20S`
+
+|`meters.provider.graphite.campaign-meters-lookback`
+a|Period before the current time in which the meters of a campaign are searched for the campaign reports. Graphite cannot select data by campaign without a time range: a campaign executed before this period has no meter in its report.
+When this period is longer than the first retention of the storage schema of Graphite, the values are read from a coarser archive and their timestamps are rounded down to its precision. +
+*Data Type:* Duration +
+*Default Value:* `P7D`
+
+|===
+
+=== Events
+
+The parameters used to configure the reading of the events from Graphite are described in the table below.
+
+[cols="1,4" options="header"]
+|===
+| *Parameter*
+| *Description*
+
+|`events.provider.graphite.enabled`
+a|Activates the reading of the events from Graphite by the head. Must be set to `true` to enable the provider. +
+*Data Type:* Boolean +
+*Default Value:* `false`
+
+|`events.provider.graphite.url`
+a|Root URL of the HTTP API of Graphite-web. +
+*Data Type:* String +
+*Default Value:* `http://localhost:8080`
+
+|`events.provider.graphite.prefix`
+a|Prefix of the event names, identical to the one configured in `events.export.graphite.prefix`. +
+*Data Type:* String +
+*Default Value:* `qalipsis.`
+
+|`events.provider.graphite.username`
+a|Name of the user for the basic authentication to Graphite-web, if required. +
+*Data Type:* String +
+*Default Value:* None
+
+|`events.provider.graphite.password`
+a|Password of the user for the basic authentication to Graphite-web, if required. +
+*Data Type:* String +
+*Default Value:* None
+
+|`events.provider.graphite.query-timeout`
+a|Maximal duration of a single query, beyond which its result is ignored. +
+*Data Type:* Duration +
+*Default Value:* `PT20S`
+
+|===
+
+=== Behavior and limitations
+
+Graphite is a store of numeric time-series, which determines what the data providers can return.
+
+* The data of all the tenants can be stored in the same Graphite instance: every query is restricted to the tenant of the user, using the tag `tenant` written by the publishers.
+  The events and meters can share the same prefix: they are distinguished by the tags `level` (events) and `measurement` (meters).
+* The names, tags and values are lower-cased and their whitespaces replaced by hyphens when they are published: the searches and filters apply the same transformation and are therefore case-insensitive.
+  The characters refused by Graphite are replaced by an underscore: `;` in the names and values, a leading `~` in the values, and `;`, `!`, `^` and `=` in the names of the tags. The tags with an empty name or value are not published.
+* When the transformation changes the name of a scenario or a step, the meters publisher also writes its original value in the tag `scenario-original` or `step-original`, encoded with lower-case letters, digits, `-`, `_` and `.` (the other characters are written `%xx`, as in a URL), so that the execution reports show the meters with the exact names of the scenarios and steps.
+  These tags are not proposed to build the data series. The meters published by earlier versions of the plugin do not have them: their scenarios and steps keep the transformed names.
+* The only field of the events is `number`: Graphite only stores the numeric value of the events, and `0` for the events without numeric value.
+  The messages, errors, dates, durations and other values of the events are not stored, and are not available in the records.
+* Graphite stores at most one value per series and per interval of its storage schema (one second at best): several events with the same name and tags published in the same interval are stored as a single value, which can affect the counts and aggregations.
+  The precision also depends on the retention rules (`storage-schemas.conf`) and the roll-up settings (`storage-aggregation.conf`) of Graphite: configure an `xFilesFactor` of `0` for the QALIPSIS metrics, so that sparse values are not discarded when rolled-up.
+* The fields of the meters proposed when designing a data series are discovered from the tags `measurement` and `percentile` of their series, falling back to all the fields when none can be found: `count`, `max`, `mean`, `sum`, `value` and `percentile_<percentage>` (for example `percentile_99.0`). The durations of the timers are expressed in microseconds.
+* A data series on meters requires a field, since each measurement of a meter is stored in a distinct series. The meters cannot be filtered on the value of their fields.
+* The tags can be filtered with the operators "is", "is not", "is in", "is not in", "is like" and "is not like". Graphite compares the tags as strings only: the comparison operators (greater, lower...) are refused on the tags, and only apply to the field `number` of the events.
+  The negated operators ("is not", "is not in" and "is not like") only select the series that have the tag: a series without the tag is excluded.
+* The tags `minion`, `isexhausted`, `istail`, `iteration` and `previous-step` of the events, and `minion` and `dag` of the meters are not proposed to build the data series, because of their high cardinality. They remain available in the records.
+* The events are aggregated in time buckets aligned on the timeframe of the data series, rounded up to the second. The counts, sums, minimums, maximums, averages and standard deviations are computed by Graphite; the percentiles are computed exactly by the head from the values returned by Graphite.
+* The values of the meters are not aggregated: the values of each period are returned as recorded, and the value of the whole campaign as summary.
+* Graphite can neither count nor page the values: all the records of the selected time range are fetched to build a page of records, which can be expensive on large time ranges.
+* Graphite-web computes each aggregation on all the values of the time range covering the selected campaigns: the duration of a query grows with the number of series and values in this range, including the periods between campaigns executed at different times.
+  A data series whose query exceeds the `query-timeout` has no value, while Graphite-web keeps computing it and delays the next queries.
+  When displaying several data series of long campaigns, increase the `query-timeout`, as well as the number of workers, the timeout of the workers (aligned with the `query-timeout`) and the memory of Graphite-web.
+* Graphite does not provide the storage used by a part of its data: the storage used by a tenant is reported as `0`.
