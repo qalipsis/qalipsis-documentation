@@ -673,4 +673,5 @@ a|Maximal duration of a single query. A data series whose query fails or times o
 * The events are aggregated in time buckets aligned on the timeframe of the data series. The percentiles are estimated with the T-Digest algorithm of InfluxDB.
 * The values of the meters are not aggregated: the values of each period are returned as recorded, and the value of the whole campaign as summary.
 * The meter records are stored with the time when their snapshots were taken.
+* The values of the tags of the events published by former versions of QALIPSIS were stored with a backslash before their spaces and commas: they are read and filtered as the values without backslash.
 * InfluxDB does not provide the storage used by a part of a bucket: the storage used by a tenant is estimated from the number of values it stored.
