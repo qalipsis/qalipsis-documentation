@@ -520,4 +520,157 @@ a|Name of the InfluxDB bucket where the events are written. +
 Reference Documentation::
 Refer to xref:up-and-running/configuration/monitoring-test-campaigns.adoc[Monitoring test campaigns] for a further explanation of the meter and event parameter values.
 
+== Data providers
 
+The head can read the meters and events stored in InfluxDB, in order to provide data series, charts, record tables and the meters of the campaign reports.
+Without data provider, the head can neither propose the names, fields and tags of the meters and events when designing a data series, nor show their values.
+
+The providers are configured in the head configuration (or the standalone one), independently of the publishers: a factory only exports the data, while a head only reads them.
+Each provider is enabled separately, so that the head can read the events, the meters, or both from InfluxDB.
+Only one plugin should provide the data series of the head: do not enable the data providers of several plugins at the same time.
+
+.Example configuration file (YAML)
+[source,yaml,linenumbers]
+----
+meters:
+  provider:
+    influxdb:
+      enabled: true
+      url: http://localhost:8086
+      org: qalipsis
+      bucket: qalipsis-meter
+      prefix: qalipsis.
+      token: my-api-token
+      query-timeout: PT20S
+
+events:
+  provider:
+    influxdb:
+      enabled: true
+      url: http://localhost:8086
+      org: qalipsis
+      bucket: qalipsis-event
+      username: qalipsis_user
+      password: qalipsis-pwd
+      query-timeout: PT20S
+----
+
+=== Meters
+
+The parameters used to configure the reading of the meters from InfluxDB are described in the table below.
+
+[cols="1,4" options="header"]
+|===
+| *Parameter*
+| *Description*
+
+|`meters.provider.influxdb.enabled`
+a|Activates the reading of the meters from InfluxDB by the head. Must be set to `true` to enable the provider. +
+*Data Type:* Boolean +
+*Default Value:* `false`
+
+|`meters.provider.influxdb.url`
+a|URL of the InfluxDB instance storing the meters. +
+*Data Type:* String +
+*Default Value:* `http://localhost:8086`
+
+|`meters.provider.influxdb.org`
+a|Name of the InfluxDB organization owning the bucket of the meters. +
+*Data Type:* String +
+*Default Value:* `qalipsis`
+
+|`meters.provider.influxdb.bucket`
+a|Name of the InfluxDB bucket where the meters are stored. Must be the bucket configured in `meters.export.influxdb.bucket`. +
+*Data Type:* String +
+*Default Value:* `qalipsis-meter`
+
+|`meters.provider.influxdb.token`
+a|API token used to authenticate to InfluxDB. When set, it is preferred to the basic authentication. +
+*Data Type:* String +
+*Default Value:* None
+
+|`meters.provider.influxdb.username`
+a|Name of the user for the basic authentication, required when no token is set. +
+*Data Type:* String +
+*Default Value:* None
+
+|`meters.provider.influxdb.password`
+a|Password of the user for the basic authentication, required when no token is set. +
+*Data Type:* String +
+*Default Value:* None
+
+|`meters.provider.influxdb.query-timeout`
+a|Maximal duration of a single query. A data series whose query fails or times out is omitted from the result, without affecting the other data series. At most 5 queries of the provider run at the same time; the time waiting for one of them to complete is not part of the timeout. +
+*Data Type:* Duration +
+*Default Value:* `PT20S`
+
+|`meters.provider.influxdb.prefix`
+a|Prefix of the names of the measurements of the meters. Must be the prefix configured in `meters.export.influxdb.prefix`. +
+*Data Type:* String +
+*Default Value:* `qalipsis.`
+
+|===
+
+=== Events
+
+The parameters used to configure the reading of the events from InfluxDB are described in the table below.
+
+[cols="1,4" options="header"]
+|===
+| *Parameter*
+| *Description*
+
+|`events.provider.influxdb.enabled`
+a|Activates the reading of the events from InfluxDB by the head. Must be set to `true` to enable the provider. +
+*Data Type:* Boolean +
+*Default Value:* `false`
+
+|`events.provider.influxdb.url`
+a|URL of the InfluxDB instance storing the events. +
+*Data Type:* String +
+*Default Value:* `http://localhost:8086`
+
+|`events.provider.influxdb.org`
+a|Name of the InfluxDB organization owning the bucket of the events. +
+*Data Type:* String +
+*Default Value:* `qalipsis`
+
+|`events.provider.influxdb.bucket`
+a|Name of the InfluxDB bucket where the events are stored. Must be the bucket configured in `events.export.influxdb.bucket`. +
+*Data Type:* String +
+*Default Value:* `qalipsis-event`
+
+|`events.provider.influxdb.token`
+a|API token used to authenticate to InfluxDB. When set, it is preferred to the basic authentication. +
+*Data Type:* String +
+*Default Value:* None
+
+|`events.provider.influxdb.username`
+a|Name of the user for the basic authentication, required when no token is set. +
+*Data Type:* String +
+*Default Value:* None
+
+|`events.provider.influxdb.password`
+a|Password of the user for the basic authentication, required when no token is set. +
+*Data Type:* String +
+*Default Value:* None
+
+|`events.provider.influxdb.query-timeout`
+a|Maximal duration of a single query. A data series whose query fails or times out is omitted from the result, without affecting the other data series. At most 5 queries of the provider run at the same time; the time waiting for one of them to complete is not part of the timeout. +
+*Data Type:* Duration +
+*Default Value:* `PT20S`
+
+|===
+
+=== Behavior and limitations
+
+* The data of all the tenants can be stored in the same buckets: every query is restricted to the tenant of the user, using the tag `tenant` written by the publishers.
+* The fields of the meters proposed when designing a data series are discovered from the schema of the bucket. The durations of the timers are expressed in microseconds.
+* The fields of the events are `message`, `error`, `date`, `range`, `other`, `boolean`, `number`, `duration_nanos` (in nanoseconds), `latitude` and `longitude`.
+* The tags `minion`, `isexhausted`, `istail`, `iteration` and `previous-step` of the events, and `minion` and `dag` of the meters are not proposed to build the data series, because of their high cardinality. They remain available in the records.
+* The filters `IS_NOT`, `IS_NOT_IN` and `IS_NOT_LIKE` on a tag only keep the records having this tag, with a different value.
+* With the basic authentication, the session opened in InfluxDB is renewed automatically when InfluxDB refuses it, for example after a restart of InfluxDB. Prefer an API token in production.
+* The events are aggregated in time buckets aligned on the timeframe of the data series. The percentiles are estimated with the T-Digest algorithm of InfluxDB.
+* The values of the meters are not aggregated: the values of each period are returned as recorded, and the value of the whole campaign as summary.
+* The meters publisher lets InfluxDB set the time of the meter records when they are received, which can slightly differ from the time when the snapshots were taken.
+* InfluxDB does not provide the storage used by a part of a bucket: the storage used by a tenant is estimated from the number of values it stored.
