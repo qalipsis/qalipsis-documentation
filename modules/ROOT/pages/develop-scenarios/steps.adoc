@@ -289,15 +289,33 @@ import io.qalipsis.api.steps.verifyIncreasing
 * `name`: name of the step.
 * `keyExtractor`: extracts, from the step context and the input, the key identifying the series of values to verify. Records with a `null` key are ignored.
 * `valueExtractor`: extracts the value to verify from the input. Any comparable value is supported (numbers, dates, strings...). Records with a `null` value are ignored.
+* `orderedBy { input -> ... }` (optional): position of the record in the series of its key, such as a sequence number, a timestamp or an index. When set, the values of a key are compared in this order instead of the order in which the records reach the step. Records with a `null` order are ignored.
 * `shouldSatisfy { percentile(p) }`: minimal percentage of valid transitions, greater than 0 and at most 100. The verification passes when `valid transitions / all transitions * 100 >= p`. Without `shouldSatisfy`, all the transitions have to be valid.
 
 How it works:
 
 * From the second value of a key on, each value is compared with the previous value of the same key: each comparison is a *transition*, valid when the value evolves in the expected direction. Consecutive equal values are valid.
+* Without `orderedBy`, the previous value is the one of the record that reached the step before. With `orderedBy`, the values of each key are kept sorted by their order until the end of the campaign: a record arriving late is placed between its neighbors, and replaces the transition between them by its two transitions.
 * The steps forward their input unchanged and never fail a minion on an invalid transition: the result is reported on the step in the campaign report.
 * While the campaign runs, an error message is displayed on the step as long as the percentage of valid transitions is below the expectation.
 * At the end of the campaign, the step reports an error when the percentage is below the expectation, and an information with the actual percentage otherwise. When no key received at least two values, no transition can be verified: the verification passes and an information says so.
 * When the campaign runs on a single factory, the counts are kept in memory. When it runs on several factories, the counts of transitions of all the factories are combined in Redis. The previous values are local to each factory: when records of a same key are processed by several factories, each factory verifies its own sequence.
+
+[IMPORTANT]
+====
+The records that a step emits for a minion are processed concurrently by the next steps: they can reach the verification in a different order than they were emitted, for example after `flatten()`. In that case, use `orderedBy` with an order carried by the records, otherwise the result changes from one campaign to the next.
+
+[source,kotlin,linenumbers]
+----
+.returns { listOf(1, 2, 2, 3, 5).withIndex() }
+.flatten()
+.verifyIncreasing(
+    name = "increasing-values",
+    keyExtractor = { stepContext, _ -> stepContext.minionId },
+    valueExtractor = { indexed -> indexed.value }
+).orderedBy { indexed -> indexed.index }
+----
+====
 
 The counts are sent to the combination every second, which can be changed in the configuration of the factories:
 
