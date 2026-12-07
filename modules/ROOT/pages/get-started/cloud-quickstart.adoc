@@ -78,7 +78,7 @@ echo qalipsis.cloud.registry.token=^<your-api-key^>
 ) >> "%USERPROFILE%\.gradle\gradle.properties"
 ----
 +
-After a sign-up to the free trial, the welcome page of QALIPSIS Cloud shows the same commands, already filled with the API key created for you.
+After a sign-up to the free trial, the welcome window of QALIPSIS Cloud, shown over the first page you see after logging in, gives the same commands, filled with the API key created for you once you display it.
 . Apply the xref:get-started/gradle-plugin.adoc#_with_the_cloud_plugin[cloud plugin]. Set the token first: the plugin cannot be applied without it.
 
 [NOTE]
