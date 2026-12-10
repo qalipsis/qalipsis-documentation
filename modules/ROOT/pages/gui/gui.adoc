@@ -24,6 +24,9 @@ The sidebar exposes three top-level sections:
 | Assemble series and campaign selections into re-usable analytical reports.
 |===
 
+In the commercial edition and QALIPSIS Cloud, the **Settings** section also manages the
+xref:gui/users.adoc[users and invitations] of the tenant.
+
 == Recommended reading order
 
 Screens depend on each other:

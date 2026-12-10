@@ -64,6 +64,7 @@
 ** xref:gui/campaigns.adoc[]
 ** xref:gui/series.adoc[]
 ** xref:gui/reports.adoc[]
+** xref:gui/users.adoc[]
 
 // * https://qalipsis.io/docs/api[REST API specifications, window=_blank]
 * xref:glossary.adoc[]

@@ -1,0 +1,48 @@
+= Users and invitations [.badge.commercial]## ##[.badge.cloud]## ##
+
+The members of a tenant are managed from **Settings > Users**, by the users who have the permission to manage users,
+such as the tenant administrators.
+New members join a tenant through an invitation sent by email.
+
+== Invite users
+
+. Open **Settings > Users** and click **Invite users**.
+. In the **User invitation** drawer, enter the email address of each person to invite.
+. Click **Add details** to choose the roles of the invitees. Only the roles you can assign yourself are offered.
+. Click **Send invitation**.
+
+Each invitee receives an email with a personal link to join the tenant.
+The link is valid for a limited time, 48 hours by default, and can be used only once.
+
+[NOTE]
+====
+An invitation is bound to the email address it was sent to: only the account having this address can accept it.
+Check the address before sending the invitation.
+====
+
+== Accept an invitation
+
+Open the link of the invitation email:
+
+* **Not signed in** — QALIPSIS opens the sign-in screen with the invited address already filled in.
+  If no account exists yet for this address, the sign-up screen opens instead.
+  Sign in or sign up with the invited address; the case of the letters does not matter.
+  A new account has to verify its email address before the invitation is accepted.
+* **Already signed in with the invited address** — the invitation is accepted immediately.
+
+Once the invitation is accepted, you are a member of the tenant with the roles of the invitation, the tenant is
+selected in the application, and the person who invited you is notified.
+
+=== Signed in with another account
+
+When you open the link while signed in with another email address, the invitation is not accepted.
+The page **This invitation is for another account** shows the invited address and the one you are signed in with:
+
+* **Sign out and continue as** _invited address_ signs you out and opens the sign-in screen with the invited address,
+  to accept the invitation.
+* **Continue as** _your address_ keeps your current session; the invitation remains pending until it expires.
+
+=== Invitation no longer valid
+
+An invitation that expired, was revoked or was already accepted leads to the page
+**This invitation is no longer valid**. Ask the person who invited you to send you a new invitation.
