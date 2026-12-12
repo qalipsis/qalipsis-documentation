@@ -443,6 +443,7 @@ a|Serialization format used for the exported events. +
 
 |`events.export.kafka.configuration.<kafka-property>`
 a|Additional Kafka producer properties forwarded as-is to the underlying client (e.g. `delivery.timeout.ms`, `acks`, `compression.type`). Each entry uses the standard Kafka producer property name. +
+The property `batch.size`, the maximum size in bytes of a Kafka batch, defaults to `65536`. It is independent of `events.export.kafka.batch-size`, which is a number of events. +
 *Data Type:* Map of String to String +
 *Default Value:* None
 
