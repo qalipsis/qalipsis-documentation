@@ -712,6 +712,13 @@ A singleton step does not defer from other steps. It is executed using one minio
 
 The proxy will be executed by all the minions going through the branch, while the singleton step will only have its own one, only aiming at triggering its operation: polling, reading a file, starting a message consumer, etc.
 
+[IMPORTANT]
+====
+A singleton step has to be the first step of its branch. The only exception is a singleton step that directly follows another one, in a branch that is not under load.
+
+A scenario with a singleton step at any other position is refused when it is loaded, because the singleton step could not receive the records of the previous step. This applies to `singletonPipe()` and to all the steps configured with `unicast()`, `broadcast()` or `loop()`.
+====
+
 The singleton step and its proxy are connected by a topic, which actually defines the way the polled/read/consumed records are provided to the minions.
 
 == Data distribution from the singleton step to the load minions

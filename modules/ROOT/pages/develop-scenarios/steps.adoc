@@ -1161,7 +1161,7 @@ This section lists the options specific to each step when it is written in YAML 
 
 | `pipe`, `singletonPipe`, `blackHole`
 | None
-| Forward the input, or consume it without any output.
+| Forward the input, or consume it without any output. `singletonPipe` is only accepted directly after another singleton step that is not under load, see xref:develop-scenarios/scenario.adoc#_singleton_step[Singleton step].
 
 | `map`, `mapWithContext`
 | `expression` (short form)
