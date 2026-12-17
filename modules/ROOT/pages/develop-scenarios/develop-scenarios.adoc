@@ -12,4 +12,6 @@ This section will guide through the different statements and operators to define
 
 While the part about xref:develop-scenarios/scenario.adoc[scenarios] will explain how to configure the strategy to make the load evolve and the different workflow operators, the xref:develop-scenarios/steps.adoc[steps] part will introduce you to operators that perform operations, transformations, temporization and other amazing features that QALIPSIS supports.
 
+The scenarios are written either in Kotlin, or in YAML or JSON files. All the examples of this section are given side by side in both formats: select the one you prefer in any example, and it is applied everywhere. The rules specific to the files are described in xref:develop-scenarios/declarative-scenarios.adoc[Declarative scenarios].
+
 If you are looking for plugin specific operators, please consult the xref:plugins/plugins.adoc[dedicated section].

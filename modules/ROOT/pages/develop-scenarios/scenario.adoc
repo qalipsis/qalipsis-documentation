@@ -10,90 +10,150 @@ In order to provide maximum flexibility for configuring a scenario and the best 
 
 This section focuses on scenario configuration. Details on scenario execution are provided in xref:up-and-running/configuration/configure-qalipsis.adoc[QALIPSIS Configuration].
 
+TIP: The examples are given side by side in YAML and in Kotlin, and the same YAML structure can be written in JSON. Select your preferred format once: it applies to all the examples of the documentation. See xref:develop-scenarios/declarative-scenarios.adoc[Declarative scenarios] for the rules specific to the files.
+
 == Configuring a scenario specification
 A scenario specification is made up of several parts.
 
-. A declaration of the function that declares the scenario:
+. The declaration of the scenario with its name in kebab case, `hello-world` in the example. All the other parameters have a default value, such as a single minion and no retry.
 +
-[source,kotlin,linenumbers]
-----
-@Scenario("hello-world")
-fun myScenario()
-----
-. Assigning the kebab-cased scenario name (_hello-world_):
+[tabs]
+======
+YAML / JSON::
 +
-[source,kotlin,linenumbers]
+[source,yaml]
 ----
-@Scenario("hello-world")
-fun myScenario(){
-    val myScenario = scenario { }
+qalipsis: 1 # Version of the format.
+scenario:
+  name: hello-world
 ----
-. Configuring the scenario.
-.. Assume the default configuration parameters:
-+
-[source,kotlin,linenumbers]
-----
-@Scenario("hello-world")
-fun myScenario()
-    val myScenario = scenario { // Scenario default configuration parameter values
-    }
-----
-The default parameters include:
-* minionsCount = 1
-* retryPolicy = no retry
----
 
-. Include defined parameters within the configuration, as in the following example:
+Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
 @Scenario("hello-world")
-fun myScenario(){
-    val myScenario = scenario {
-        minionsCount = 1000
-        retryPolicy(instanceOfRetryPolicy)
-        profile {
-          regular(1000, 50)
-        }
-    }
+fun myScenario() {
+    scenario { }
 }
 ----
-. Identify the root of the (load-injected) tree receiving all the minions.
+======
+
+. The configuration of the scenario, when the default values do not fit:
++
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+qalipsis: 1
+scenario:
+  name: hello-world
+  minionsCount: 1000
+  retry:
+    backoff: { retries: 5 }
+  profile:
+    regular: { periodMs: 1000, minionsCountProLaunch: 50 }
+----
+
+Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
 @Scenario("hello-world")
-fun myScenario(){
-    val myScenario = scenario {
+fun myScenario() {
+    scenario {
         minionsCount = 1000
-        retryPolicy(instanceOfRetryPolicy)
-        profile {
-          regular(1000, 50)
-        }
-    }
-}
-.start() // Root of the load injected tree.
-----
-. Add step specifications to the tree:
-+
-[source,kotlin,linenumbers]
-----
-@Scenario("hello-world")
-fun myScenario(){
-    val myScenario = scenario {
-        minionsCount = 1000
-        retryPolicy(instanceOfRetryPolicy)
+        retryPolicy(BackoffRetryPolicy(retries = 5))
         profile {
             regular(1000, 50)
         }
     }
 }
-.start() // Add step specifications here.
 ----
+======
+
+. The root of the load-injected tree, which receives all the minions, followed by its steps:
++
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+qalipsis: 1
+scenario:
+  name: hello-world
+  minionsCount: 1000
+  retry:
+    backoff: { retries: 5 }
+  profile:
+    regular: { periodMs: 1000, minionsCountProLaunch: 50 }
+load: # Root of the load-injected tree.
+  - returns: "'My input'"
+  - onEach: "Received {{ input }}"
+----
+
+Kotlin::
++
+[source,kotlin,linenumbers]
+----
+@Scenario("hello-world")
+fun myScenario() {
+    scenario {
+        minionsCount = 1000
+        retryPolicy(BackoffRetryPolicy(retries = 5))
+        profile {
+            regular(1000, 50)
+        }
+    }
+        .start() // Root of the load-injected tree.
+        .returns("My input")
+        .onEach { input -> println("Received $input") }
+}
+----
+======
 
 == Default scenario configuration
 
 Every scenario has a default configuration.
+
+[cols="3,2,1,3", options="header"]
+|===
+| Kotlin | YAML / JSON | Default | Description
+
+| `@Scenario("<name>")`
+| `name`
+| Required
+| Unique name of the scenario, with lower-case letters, digits and hyphens only.
+
+| `@Scenario(description = "...")`
+| `description`
+|
+| Description of the scenario.
+
+| `@Scenario(version = "...")`
+| `version`
+| Generated
+| Version of the scenario. In a file, it is kept as it is written: `1.10` is not `1.1`.
+
+| `minionsCount`
+| `minionsCount`
+| `1`
+| Default <<_number_of_minions,number of minions>>.
+
+| `profile { }`
+| `profile`
+| Immediate
+| <<_execution_profile,Execution profile>>.
+
+| `retryPolicy()`
+| `retry`
+| No retry
+| <<_retry_policy,Retry policy>> of the steps that do not define their own.
+|===
 
 === Number of minions
 
@@ -105,6 +165,19 @@ Whether you want to simulate users, IoT devices or third-party systems, each sim
 * The more minions, the more load.
 * Minions execute concurrently and through all trees.
 * You can specify a default `minionsCount` (1000 in the following example):
+
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+minionsCount: 1000
+----
+
+Kotlin::
++
 [source,kotlin,linenumbers]
 ----
 @Scenario("hello-world")
@@ -114,6 +187,7 @@ fun myScenario() {
     }
 }
 ----
+======
 Load-injected trees receive all of the minions; non-load injected trees receive only one minion.
 
 === Execution profile
@@ -140,6 +214,18 @@ This profile is not really dedicated to campaigns with high load, we encourage y
 
 In the example below, all 12 minions are started in a single batch, with no delay.
 
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+minionsCount: 12
+profile: immediate
+----
+
+Kotlin::
++
 [source,kotlin,linenumbers]
 ----
 @Scenario("hello-world")
@@ -152,6 +238,7 @@ fun myScenario() {
     }
 }
 ----
+======
 
 * Accelerated execution profile
 +
@@ -162,6 +249,19 @@ An accelerated execution profile injects either a set number of minions at an ac
 The following example injects 10 minions to start,then 10 new minions after 2000 ms, 10 new minions after another 1333 (2000 / 1.5) ms, 10 new minions after 888 (2000 / 1.5 / 1.5) ms, continuing until the interval reaches 200 ms.
 +
 After the interval reaches 200ms, 10 minions are injected every 200 ms until all minions are active.
++
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+profile:
+  faster: { startPeriodMs: 2000, accelerator: 1.5, minPeriodMs: 200, minionsCountProLaunch: 10 }
+----
+
+Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
@@ -174,12 +274,25 @@ fun myScenario() {
     }
 }
 ----
+======
 +
 The speed-factor at runtime will be applied to the multiplication factor: a speed factor of 2 will reduce the interval time in half.
 
 . Accelerated number of minions using `more`.
 +
 The following example injects minions every 200 ms: first 10, then 20 new minions after 200 ms, 40 new minions after another 200 ms, to the limit of 1000 minions every 200ms until all minions are active.
++
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+profile:
+  more: { periodMs: 200, minionsCountProLaunchAtStart: 10, multiplier: 2, maxMinionsCountProLaunch: 1000 }
+----
+
+Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
@@ -192,6 +305,7 @@ fun myScenario() {
     }
 }
 ----
+======
 +
 The speed-factor at runtime will be applied to the # of minions injected: a speed factor of 2 will increase the number of minions by 2 at each injection.
 
@@ -200,6 +314,19 @@ The speed-factor at runtime will be applied to the # of minions injected: a spee
 A regular execution profile sets the injection of a set amount of minions at a set pace.
 +
 The following example sets the execution of 200 minions every 10 ms until the total number of minions is started.
++
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+profile:
+  regular: { periodMs: 10, minionsCountProLaunch: 200 }
+----
+
+Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
@@ -212,6 +339,7 @@ fun myScenario() {
     }
 }
 ----
+======
 +
 The speed-factor at runtime will be applied to the interval: a speed factor of 2 will divide the interval by 2.
 
@@ -220,6 +348,18 @@ The speed-factor at runtime will be applied to the interval: a speed factor of 2
 A time frame execution profile injects an equal number of minions at an equal interval within a set timeframe.
 +
 The following example starts an equal number of minions every 20 ms, so that they all are active after 40000 ms.
++
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+profile:
+  timeframe: { periodInMs: 20, timeFrameInMs: 40000 }
+----
+
+Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
@@ -232,6 +372,7 @@ fun myScenario() {
     }
 }
 ----
+======
 +
 The speed-factor at runtime will be applied to the interval: a speed factor of 2 will divide the interval by 2.
 
@@ -259,13 +400,57 @@ The following example starts a `stages` execution profile that includes two stag
 ** Lasts a total of 30 seconds.
 
 
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+profile:
+  stages:
+    stages:
+      - { minionsPercentage: 40, rampUp: 12s, total: 30s, resolution: 500ms }
+      - { minionsPercentage: 60, rampUp: 15s, total: 30s }
+----
+
+Kotlin::
++
 [source,kotlin,linenumbers]
 ----
 stages {
-    stage(minionsCount = 40.0, rampUpDuration = Duration.ofSeconds(12), totalDuration = Duration.ofSeconds(30), resolution = Duration.ofMillis(500))
-    stage(minionsCount = 60.0, rampUpDurationMs = 15_000, totalDurationMs = 30_000)
+    stage(minionsPercentage = 40.0, rampUpDuration = Duration.ofSeconds(12), totalDuration = Duration.ofSeconds(30), resolution = Duration.ofMillis(500))
+    stage(minionsPercentage = 60.0, rampUpDurationMs = 15_000, totalDurationMs = 30_000)
 }
 ----
+======
+
+By default, the minions running at the end of the last stage can complete their execution. Set the completion mode to `HARD` to interrupt them:
+
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+profile:
+  stages:
+    completion: HARD
+    stages:
+      - { minionsPercentage: 100, rampUp: 30s, total: 5m }
+----
+
+Kotlin::
++
+[source,kotlin,linenumbers]
+----
+stages(CompletionMode.HARD) {
+    stage(minionsPercentage = 100.0, rampUpDuration = Duration.ofSeconds(30), totalDuration = Duration.ofMinutes(5))
+}
+----
+======
+
+In a file, the profile `absoluteStages` accepts the same options, with the key `minionsCount` instead of `minionsPercentage`.
 
 * User defined execution profiles
 +
@@ -275,6 +460,24 @@ The following example releases 1/100th of all the minions after 1000 ms, then ap
 
 ** If the previous interval was longer than 2 seconds, 1/100 of all the minions are released after 100ms;
 ** Otherwise, a random interval is calculated applying the speed factor to reduce it, in order to start 1/10 of all the minions.
++
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+profile:
+  define:
+    count: "pastPeriodMs == 0 ? totalMinions / 100 : totalMinions / 10"
+    offsetMs: >-
+      pastPeriodMs == 0 ? 1000
+      : pastPeriodMs > 2000 ? 100
+      : max([200, toInt((1000.0 + toDouble(pastPeriodMs) * randomDouble()) / toDouble(speedFactor))])
+----
+
+Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
@@ -294,6 +497,7 @@ fun myScenario() {
     }
 }
 ----
+======
 +
 Whatever definition you choose:
 
@@ -334,12 +538,35 @@ In the example below, there are 10 retries after a step failure.
 * The 6th through 10th retries occur 10 ms after the previous retry.
 +
 
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+retry:
+  backoff:
+    retries: 10 # <1>
+    maxDelay: 10ms # <2>
+    delay: 1ms # <3>
+    multiplier: 2 # <4>
+----
+<1> Sets the number of retries after a step failure to `10`
+<2> Sets the max delay to `10 ms`.
+<3> Sets the first delay at `1 ms`
+<4> Sets the multiplier to `2.0`.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 BackoffRetryPolicy(
     retries = 10,  <1>
-    maxDelay = Duration.ofMillis(10) <2>
-    delay = Duration.ofMillis(1) <3>
+    maxDelay = Duration.ofMillis(10), <2>
+    delay = Duration.ofMillis(1), <3>
     multiplier = 2.0 <4>
 )
 ----
@@ -347,6 +574,8 @@ BackoffRetryPolicy(
 <2> Sets the max delay to `10 ms`.
 <3> Sets the first delay at `1 ms`
 <4> Sets the multiplier to `2.0`.
+--
+======
 
 After the defined number of `retries` are executed, the step execution context is marked as exhausted and only error processing steps are executed.  Refer to xref:develop-scenarios/steps.adoc[Step specifications] for more information on error processing steps.
 
@@ -357,9 +586,36 @@ There might be several graphs starting concurrently at the scenario root, but on
 
 Other graphs are considered non-injected or "side-trees" and perform data verification for when the branches rejoin.
 
-`myScenariostart().doSomething()` identifies which graph is the root receiving the load of all the minions at runtime.
+The graph receiving the load of all the minions at runtime starts with `myScenario.start()` in Kotlin, and is the key `load` in YAML and JSON.
 
-`myScenario.doSomething()` identifies a second graph visited by a unique minion and generally consisting of iterative operations such as polling of data sources.
+The other graphs are visited by a unique minion, and generally consist of iterative operations such as polling of data sources. They start directly from the scenario, as `myScenario.doSomething()`, in Kotlin, and are the items of the key `background` in YAML and JSON.
+
+[tabs]
+======
+
+YAML / JSON::
++
+--
+[source,yaml]
+----
+qalipsis: 1
+scenario:
+  name: hello-world
+  minionsCount: 1000
+  profile:
+    regular: { periodMs: 1000, minionsCountProLaunch: 50 }
+load: # <1>
+  - returns: "'My input'"
+background: # <2>
+  - returns: "'My other input'"
+----
+<1> Root branch receiving all minions.
+<2> List of the other branches, each one visited by a unique minion.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 @Scenario("hello-world")
@@ -371,51 +627,76 @@ fun myScenario() {
         }
     }
     myScenario.start() <1>
-        .returns<string>{ "My input" }
+        .returns<String> { "My input" }
     myScenario <2> 
-        .returns<String>{ "My other input" }
+        .returns<String> { "My other input" }
 }
 ----
 <1> Root branch receiving all minions.
 <2> Second branch visited by a unique minion.
+--
+======
 
-Note that only one use of `.start()` is permitted and only one step after it.
+Only one load-injected tree, with a single root step, is permitted in a scenario.
 
-To create more than one load-injected branch, you can use the `.split` command.
+To create more than one load-injected branch, you can use `split`.
 
-`.split` provides the output of a unique step to several steps by initiating the divergence of two or more load-injected branches, all running concurrently and receiving all the minions.
+`split` provides the output of a unique step to several steps by initiating the divergence of two or more load-injected branches, all running concurrently and receiving all the minions.
 
-In the following example, two branches are diverging. The purpose of the divergence is log and save a collection of temperatures from an IoT source.
+In the following example, two branches are diverging from a list of temperatures.
 
-* The first branch uses `.flatten()` to log the temperature values (in °C).
-* The second branch uses `r2dbc().save` to save the collection of values.
+* The first branch logs the temperatures (in °C) one by one, after `flatten`.
+* The second branch saves the whole list in the cache, for a later step.
 
-`.flatMap` then converts the logged and saved temperature values from °C to °F for use throughout the rest of the campaign.
+The main chain then converts the temperatures from °C to °F for use throughout the rest of the campaign.
 
-[source,kotlin,linenumbers]
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
 ----
-@Scenario("hello-world")
-fun myScenario() {
-    scenario {
-        .start()
-            .split {  
-                flatten()   <1> 
-                .onEach { temperature ->
-                    log.info("The temperature is $temperature degrees celsius)
-                }
-                
-                r2dbc().save { temperatures ->  <2>
-                }
-            }
-            .flatMap { temperatureCelsius ->   <3>
-                (temperatureCelsius * 9/5) + 32
-            }
-    }
-}
+qalipsis: 1
+scenario:
+  name: temperatures
+load:
+  - returns: { value: [ 18.5, 21.0 ] }
+    split:
+      - - flatten: # <1>
+        - onEach: "The temperature is {{ input }} degrees celsius"
+      - shelve: temperatures # <2>
+  - flatMap: map(input, t, t * 9.0 / 5.0 + 32.0) # <3>
 ----
-<1> Log the values
+<1> Log the values. A branch of several steps is a list.
 <2> Save the values.
 <3> Convert the received values from °C to °F and distribute them one by one.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+@Scenario("temperatures")
+fun temperatures() {
+    scenario { }
+        .start()
+        .returns(listOf(18.5, 21.0))
+        .split {
+            flatten() <1>
+                .onEach { temperature -> log.info("The temperature is $temperature degrees celsius") }
+
+            shelve("temperatures") <2>
+        }
+        .flatMap { temperatures -> temperatures.map { it * 9 / 5 + 32 }.asFlow() } <3>
+}
+----
+<1> Log the values.
+<2> Save the values.
+<3> Convert the received values from °C to °F and distribute them one by one.
+--
+======
 
 == Singleton step
 A singleton step is designed to be executed only once by one minion. Its purpose is to gather data to provide to the other minions as they pass through it.  The minions can use the data to feed other steps or verify expected results in the tested system.

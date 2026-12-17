@@ -142,6 +142,73 @@ The value is a comma-separated list of an exact value of a scenario, a pattern o
 
 Using this option will only make QALIPSIS use the specified scenarios, ignoring all other scenarios present in the executable.
 
+=== Scenario files (Standalone and factory only)
+
+xref:develop-scenarios/declarative-scenarios.adoc[Declarative scenarios] can be loaded from files that are not packaged in the executable, with the option `--scenario-file` or `-f`:
+
+[source,shell]
+----
+java -jar my-project-qalipsis.jar --autostart -f checkout.yaml -f scenarios/
+----
+
+The option can be repeated, and each value can be a comma-separated list of:
+
+* a file;
+* a directory, where all the files with the extension `yaml`, `yml` or `json` are loaded, including the ones of the sub-directories;
+* a glob pattern such as `"scenarios/check*.yaml"`. Quote it, to prevent your shell from expanding it;
+* `-`, to read the scenarios from the standard input.
+
+The relative paths are resolved from the working directory. QALIPSIS does not start when a file or a directory does not exist, or when a pattern does not match anything.
+
+The scenarios of the files are added to the ones packaged in the executable. To ignore the latter, add the option `--scenario-file-only`:
+
+[source,shell]
+----
+java -jar my-project-qalipsis.jar --autostart -f checkout.yaml --scenario-file-only
+----
+
+The option `--scenarios` or `-s` applies to all the scenarios, whether they come from the files or from the executable.
+
+When you use the Docker image, mount the directory of the files into the container and pass its path in the container:
+
+[source,shell]
+----
+docker run --rm -it -v $(pwd)/scenarios:/scenarios <your-image-name>:<your-image-tag> --autostart -f /scenarios
+----
+
+Both options can also be set in the xref:up-and-running/configuration/provide-configuration.adoc[configuration]:
+
+[cols="2,1,3", options="header"]
+|===
+| Property | Default | Description
+
+| `scenarios.descriptors.paths`
+|
+| List of files, directories and patterns to load, equivalent to `--scenario-file`.
+
+| `scenarios.classpath.enabled`
+| `true`
+| Loads the scenarios packaged in the executable. `false` is equivalent to `--scenario-file-only`.
+|===
+
+[NOTE]
+====
+In a cluster, pass these options to the factories. The head does not load any scenario and refuses to start with them.
+====
+
+=== Validation of the scenarios (Standalone only)
+
+The option `--validate` loads and verifies the scenarios, without running any campaign, then stops the process:
+
+[source,shell]
+----
+java -jar my-project-qalipsis.jar -f checkout.yaml --scenario-file-only --validate
+----
+
+The process lists the valid scenarios and exits with the code `0`. If a scenario is not valid, it displays the error and exits with the code `1`. You can use it to verify the scenarios in a CI/CD pipeline before executing them.
+
+The option `--scenarios` or `-s` limits the validation to the selected scenarios.
+
 === Autostart (Cluster and standalone)
 
 As stated above, QALIPSIS starts in an idle state by default. If you want to start a test campaign immediately after starting QALIPSIS, you can use the `--autostart` option.

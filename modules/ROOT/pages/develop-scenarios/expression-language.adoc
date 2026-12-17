@@ -1,0 +1,500 @@
+= Expression language of the declarative scenarios
+
+== Overview
+
+Expressions compute values in the xref:develop-scenarios/declarative-scenarios.adoc[declarative scenarios]: the path of a request, the number of minions of a launch, a signature. They are written in the https://cel.dev[Common Expression Language, window=_blank] (CEL), extended by QALIPSIS with the functions described on this page.
+
+[IMPORTANT]
+====
+Everything on this page only applies to the expressions of the scenarios written in *YAML or JSON*. None of these functions exists in the Kotlin DSL: in a Kotlin scenario, use the Kotlin language and its libraries.
+====
+
+See xref:develop-scenarios/declarative-scenarios.adoc#_expressions[Expressions] for the places where an expression is accepted.
+
+== Values and operators
+
+[cols="1,3", options="header"]
+|===
+| Type | Examples
+
+| Text
+| `+"abc"+`, `+'abc'+`
+
+| Integer, 64 bits
+| `+42+`
+
+| Double
+| `+1.5+`
+
+| Boolean
+| `+true+`, `+false+`
+
+| Null
+| `+null+`
+
+| List
+| `+[1, 2, 3]+`, whose items are read with `+list[0]+`
+
+| Map
+| `+{"id": 42}+`, whose values are read with `+map.id+` or `+map["id"]+`
+|===
+
+The operators are:
+
+* Arithmetic: `{plus}`, `-`, `*`, `/` and `%`. `{plus}` also concatenates two texts or two lists.
+* Comparison: `==`, `!=`, `<`, `\<=`, `>` and `>=`.
+* Logic: `&&`, `||` and `!`.
+* Condition: `+input.paid ? "yes" : "no"+`.
+* Presence in a list, or of a key in a map: `+"a" in ["a", "b"]+`.
+* Existence of a field: `+has(input.comment)+`.
+
+[NOTE]
+====
+CEL does not mix integers and doubles in arithmetic operations: write `price * 2.0` and not `price * 2` when `price` is a double. Comparisons such as `price > 100` accept both.
+====
+
+Reading a field that does not exist is an error. Use <<_null_values_and_defaults,`get`>> when a part of the data may be missing.
+
+== Rules common to the functions
+
+* The functions are global: write `+lowercase(input.sku)+` and not `+input.sku.lowercase()+`.
+* A function returns null when one of its arguments is null, unless mentioned otherwise. Add a default value with `default`: `+default(lowercase(input.comment), "none")+`.
+* The functions on texts convert the other types of values into text first: `+length(1234)+` is `4`.
+* A wrong number of arguments is detected when the scenario is loaded.
+
+== Conversion
+
+[cols="3,4,4", options="header"]
+|===
+| Function | Example | Result
+
+| `+toString(x)+`
+| `+toString(42)+`
+| `+"42"+`
+
+| `+toInt(x)+`, `+toLong(x)+`
+| `+toInt("42")+`
+| `+42+`. Both functions are equivalent. The decimals of a number are dropped: `+toInt(4.7)+` is `4`.
+
+| `+toInt(x, default)+`, `+toLong(x, default)+`
+| `+toInt("abc", 0)+`
+| `+0+`, also when `x` is null.
+
+| `+toDouble(x)+`
+| `+toDouble("1.5")+`
+| `+1.5+`
+
+| `+toDecimal(x)+`
+| `+toDecimal("10.50")+`
+| Exact decimal number `10.50`.
+
+| `+toBool(x)+`
+| `+toBool("TRUE")+`
+| `+true+`. A text other than `true` and `false` is an error.
+
+| `+toDuration(x)+`
+| `+toDuration("1.5s")+`
+| Duration of 1.5 seconds. See <<_dates_and_durations>>.
+
+| `+toInstant(x)+`
+| `+toInstant("2026-01-31")+`
+| Instant `2026-01-31T00:00:00Z`. See <<_dates_and_durations>>.
+
+| `+toBytes(text)+`, `+toBytes(text, charset)+`
+| `+toBytes("abc", "UTF-16")+`
+| Bytes of the text, in UTF-8 by default.
+
+| `+type(x)+`
+| `+type([1, 2])+`
+| `+"list"+`. The other types are `null`, `string`, `int`, `double`, `decimal`, `bool`, `bytes`, `duration`, `instant`, `map` and `object`.
+|===
+
+
+[NOTE]
+====
+The result of `toDecimal` can be used in the functions, such as `sum` or `round`, but not with the operators such as `{plus}` or `>`.
+====
+
+== Null values and defaults
+
+[cols="3,4,4", options="header"]
+|===
+| Function | Example | Result
+
+| `+isNull(x)+`
+| `+isNull(null)+`
+| `+true+`
+
+| `+default(x, other)+`
+| `+default(null, "none")+`
+| `+"none"+`
+
+| `+coalesce(a, b, ...)+`
+| `+coalesce(null, null, "c")+`
+| `+"c"+`, the first value that is not null.
+
+| `+get(x, path)+`
+| `+get({"items": [{"id": 1}]}, "items[0].id")+`
+| `+1+`, or null when any part of the path is missing.
+
+| `+get(x, path, default)+`
+| `+get({"id": 1}, "price.amount", 0)+`
+| `+0+`
+|===
+
+
+[#_paths]
+=== Paths
+
+The paths of `get` and <<_json,`jsonPath`>> have the following syntax, with an optional `$` at the start:
+
+[cols="1,3", options="header"]
+|===
+| Path | Value
+
+| `+order.id+`, `+order['id']+`
+| Field of an object or key of a map. The quotes allow any character in the name.
+
+| `+items[0]+`, `+items[-1]+`
+| First and last item of a list.
+
+| `+items[*].id+`
+| List of the identifiers of all the items.
+|===
+
+The filters and the search at any depth (`..`) of JSONPath are not supported: use the functions <<_lists_and_maps,`filter` and `map`>>.
+
+== Texts
+
+[cols="3,4,4", options="header"]
+|===
+| Function | Example | Result
+
+| `+lowercase(text)+`, `+uppercase(text)+`
+| `+lowercase("SKU-1")+`
+| `+"sku-1"+`
+
+| `+capitalize(text)+`
+| `+capitalize("order")+`
+| `+"Order"+`
+
+| `+trim(text)+`
+| `+trim(" a ")+`
+| `+"a"+`
+
+| `+length(text)+`
+| `+length("abc")+`
+| `+3+`
+
+| `+substring(text, start)+`, `+substring(text, start, end)+`
+| `+substring("abcd", 1, 3)+`
+| `+"bc"+`, the position `end` being excluded.
+
+| `+indexOf(text, part)+`
+| `+indexOf("abc", "c")+`
+| `+2+`, or `-1` when the part is absent.
+
+| `+contains(text, part)+`
+| `+contains("abc", "b")+`
+| `+true+`. Also accepts a list and an item, or a map and a key.
+
+| `+startsWith(text, prefix)+`, `+endsWith(text, suffix)+`
+| `+startsWith("abc", "a")+`
+| `+true+`
+
+| `+replace(text, old, new)+`
+| `+replace("a.b", ".", "-")+`
+| `+"a-b"+`
+
+| `+replaceRegex(text, regex, new)+`
+| `+replaceRegex("a1b2", "[0-9]", "")+`
+| `+"ab"+`. `$1` in the new text is the first group of the regular expression.
+
+| `+matches(text, regex)+`
+| `+matches("SKU-1", "[0-9]$")+`
+| `+true+` when a part of the text matches. Use `^` and `$` to match the whole text.
+
+| `+split(text, separator)+`
+| `+split("a,b", ",")+`
+| `+["a", "b"]+`
+
+| `+join(list, separator)+`
+| `+join([1, 2], "-")+`
+| `+"1-2"+`
+
+| `+padLeft(text, length, character)+`, `+padRight(text, length, character)+`
+| `+padLeft(7, 3, "0")+`
+| `+"007"+`
+
+| `+repeat(text, count)+`
+| `+repeat("ab", 2)+`
+| `+"abab"+`
+
+| `+format(pattern, values...)+`
+| `+format("%s: %.2f", "total", 1.5)+`
+| `+"total: 1.50"+`. The syntax is the one of https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/Formatter.html[Java, window=_blank].
+|===
+
+
+The regular expressions follow the syntax of https://github.com/google/re2/wiki/Syntax[RE2, window=_blank].
+
+== Encoding and hashes
+
+[cols="3,4,4", options="header"]
+|===
+| Function | Example | Result
+
+| `+base64(x)+`
+| `+base64("user:pass")+`
+| `+"dXNlcjpwYXNz"+`
+
+| `+base64Decode(text)+`
+| `+toString(base64Decode("YWJj"))+`
+| `+"abc"+`. The function returns bytes.
+
+| `+hex(x)+`
+| `+hex("abc")+`
+| `+"616263"+`
+
+| `+hexDecode(text)+`
+| `+toString(hexDecode("616263"))+`
+| `+"abc"+`. The function returns bytes.
+
+| `+urlEncode(text)+`, `+urlDecode(text)+`
+| `+urlEncode("a b&c")+`
+| `+"a%20b%26c"+`
+
+| `+md5(x)+`, `+sha1(x)+`, `+sha256(x)+`
+| `+md5("abc")+`
+| `+"900150983cd24fb0d6963f7d28e17f72"+`, the hash in hexadecimal.
+
+| `+hmacSha256(key, x)+`
+| `+hmacSha256(secret("api.key"), toJson(input))+`
+| Signature in hexadecimal.
+
+| `+hash(x)+`
+| `+hash(input.id) % 10+`
+| Integer from 0 to 9, always the same for the same value.
+|===
+
+== JSON
+
+[cols="3,4,4", options="header"]
+|===
+| Function | Example | Result
+
+| `+toJson(x)+`
+| `+toJson({"id": 1})+`
+| `+"{\"id\":1}"+`, a text.
+
+| `+fromJson(text)+`
+| `+fromJson("{\"id\": 1}").id+`
+| `+1+`
+
+| `+jsonPath(x, path)+`
+| `+jsonPath("{\"items\": [{\"id\": 1}, {\"id\": 2}]}", "$.items[*].id")+`
+| `+[1, 2]+`. Accepts a JSON text or an object, see <<_paths>>.
+|===
+
+== Lists and maps
+
+In the functions with a condition or an expression, `x` is a name that you choose for the current item.
+
+[cols="3,4,4", options="header"]
+|===
+| Function | Example | Result
+
+| `+map(list, x, expression)+`
+| `+map([1, 2], x, x * 10)+`
+| `+[10, 20]+`
+
+| `+filter(list, x, condition)+`
+| `+filter([1, 2, 3], x, x > 1)+`
+| `+[2, 3]+`
+
+| `+count(list, x, condition)+`
+| `+count([1, 2, 3], x, x > 1)+`
+| `+2+`
+
+| `+all(list, x, condition)+`, `+exists(list, x, condition)+`
+| `+exists([1, 2], x, x > 1)+`
+| `+true+`
+
+| `+size(x)+`
+| `+size([1, 2])+`
+| `+2+`. Also applies to a map or a text.
+
+| `+isEmpty(x)+`
+| `+isEmpty([])+`
+| `+true+`, also for null.
+
+| `+first(list)+`, `+last(list)+`
+| `+first([1, 2])+`
+| `+1+`, or null when the list is empty.
+
+| `+at(list, index)+`
+| `+at([1, 2], 5)+`
+| Null, while `+list[5]+` is an error.
+
+| `+keys(map)+`, `+values(map)+`
+| `+keys({"a": 1})+`
+| `+["a"]+`
+
+| `+sort(list)+`
+| `+sort([3, 1, 2])+`
+| `+[1, 2, 3]+`
+
+| `+distinct(list)+`
+| `+distinct([1, 1, 2])+`
+| `+[1, 2]+`
+
+| `+flatten(list)+`
+| `+flatten([[1], [2, 3], 4])+`
+| `+[1, 2, 3, 4]+`, for a single level.
+
+| `+range(from, to)+`
+| `+range(0, 3)+`
+| `+[0, 1, 2]+`, `to` being excluded.
+
+| `+sum(list)+`
+| `+sum([1, 2])+`
+| `+3+`, and `0` for an empty list. The null items are ignored.
+
+| `+avg(list)+`
+| `+avg([1, 2])+`
+| `+1.5+`, and null for an empty list. The null items are ignored.
+|===
+
+== Maths
+
+[cols="3,4,4", options="header"]
+|===
+| Function | Example | Result
+
+| `+abs(x)+`
+| `+abs(-1.5)+`
+| `+1.5+`
+
+| `+min(a, b, ...)+`, `+min(list)+`
+| `+min(3, 1.5, 2)+`
+| `+1.5+`. Also compares texts, durations and instants.
+
+| `+max(a, b, ...)+`, `+max(list)+`
+| `+max([1, 3, 2])+`
+| `+3+`
+
+| `+round(x)+`
+| `+round(2.5)+`
+| `+3+`, an integer.
+
+| `+round(x, digits)+`
+| `+round(2.345, 2)+`
+| `+2.35+`
+
+| `+floor(x)+`, `+ceil(x)+`
+| `+floor(2.5)+`
+| `+2+`, an integer.
+
+| `+pow(x, y)+`
+| `+pow(2, 10)+`
+| `+1024.0+`, a double.
+|===
+
+== Dates and durations
+
+[cols="3,4,4", options="header"]
+|===
+| Function | Example | Result
+
+| `+now()+`
+| `+now()+`
+| Current instant.
+
+| `+nowMillis()+`
+| `+nowMillis()+`
+| Current instant, in milliseconds since 1970-01-01.
+
+| `+toMillis(x)+`
+| `+toMillis("1.5s")+`
+| `+1500+`. For an instant, the milliseconds since 1970-01-01.
+
+| `+formatDate(instant, pattern)+`, `+formatDate(instant, pattern, zone)+`
+| `+formatDate("2026-01-31T23:30:00Z", "yyyy-MM-dd", "Europe/Paris")+`
+| `+"2026-02-01"+`. Without zone, the date is in UTC.
+
+| `+parseDate(text, pattern)+`, `+parseDate(text, pattern, zone)+`
+| `+parseDate("31/12/2026", "dd/MM/yyyy")+`
+| Instant `2026-12-31T00:00:00Z`. Without zone, the date is in UTC.
+
+| `+plus(instant, duration)+`, `+minus(instant, duration)+`
+| `+plus("2026-01-01", "5m")+`
+| Instant `2026-01-01T00:05:00Z`.
+|===
+
+
+The patterns follow the syntax of https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/time/format/DateTimeFormatter.html[Java, window=_blank].
+
+An instant is given as:
+
+* an ISO-8601 text: `2026-01-31T10:15:30Z`, `+2026-01-31T10:15:30+01:00+` or `2026-01-31`;
+* a number of milliseconds since 1970-01-01.
+
+A duration is given as:
+
+* a number with a unit: `500ms`, `1.5s`, `5m`, `1h` or `2d`;
+* an ISO-8601 text: `PT1M30S`;
+* a number of milliseconds.
+
+== Random values
+
+[cols="3,4,4", options="header"]
+|===
+| Function | Example | Result
+
+| `+uuid()+`
+| `+uuid()+`
+| Random UUID, as a text.
+
+| `+random(min, max)+`
+| `+random(1, 6)+`
+| Integer from 1 to 6, both included.
+
+| `+randomDouble()+`
+| `+randomDouble() < 0.1+`
+| `+true+` in 10% of the calls: the number is from 0 included to 1 excluded.
+
+| `+randomString(length)+`, `+randomString(length, characters)+`
+| `+randomString(8, "abc")+`
+| Text of 8 characters, chosen among letters and digits by default.
+
+| `+pick(list)+`
+| `+pick(["a", "b"])+`
+| Random item, or null when the list is empty.
+|===
+
+
+[NOTE]
+====
+These functions, as well as `now` and `nowMillis`, return a different value at each call. They are refused in the options whose value has to be known when the scenario is loaded, see xref:develop-scenarios/declarative-scenarios.adoc#_constant_and_runtime_expressions[Constant and runtime expressions].
+====
+
+== Configuration and secrets
+
+[cols="2,3", options="header"]
+|===
+| Function | Result
+
+| `+config("key")+`, `+config.key+`
+| Value of a configuration property.
+
+| `+config("key", default)+`
+| Same, with a default value.
+
+| `+env("NAME")+`, `+env("NAME", default)+`
+| Value of an environment variable.
+
+| `+secret("key")+`
+| Value of a secret.
+|===
+
+See xref:develop-scenarios/declarative-scenarios.adoc#_configuration_properties[Configuration properties] and xref:develop-scenarios/declarative-scenarios.adoc#_secrets[Secrets].

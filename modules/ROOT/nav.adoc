@@ -34,6 +34,8 @@
 ** xref:develop-scenarios/scenario.adoc[]
 ** xref:develop-scenarios/steps.adoc[]
 ** xref:develop-scenarios/statistic-steps.adoc[]
+** xref:develop-scenarios/declarative-scenarios.adoc[]
+*** xref:develop-scenarios/expression-language.adoc[]
 
 * xref:automation-ci-cd/automation-ci-cd.adoc[Automation, CI, CD]
 ** xref:automation-ci-cd/scheduling.adoc[Scheduling]
