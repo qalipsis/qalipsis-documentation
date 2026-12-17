@@ -1,5 +1,7 @@
 = Step specifications
 
+TIP: The examples are given side by side in YAML and in Kotlin, and the same YAML structure can be written in JSON. Select your preferred format once: it applies to all the examples of the documentation. See xref:develop-scenarios/declarative-scenarios.adoc[Declarative scenarios] for the rules specific to the files.
+
 == Defining and configuring a step specification
 A step specification is defined, depending on the step nature and function, as either:
 
@@ -8,54 +10,137 @@ A step specification is defined, depending on the step nature and function, as e
 or
 * The successor of a previous step.
 
-In the example below, `my-tcp` is the root step; `reuse-tcp` is a successor step.
+In the example below, `my-input` is the root step; `my-length` is a successor step.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+qalipsis: 1
+scenario:
+  name: my-scenario
+  minionsCount: 150
+  profile:
+    regular: { periodMs: 150, minionsCountProLaunch: 150 } # <1>
+load:
+  - returns: # <2>
+      name: my-input
+      value: My input
+  - map: # <3>
+      name: my-length
+      expression: size(input)
+      iterate: { times: 20, period: 100ms }
+----
+<1> All 150 minions are deployed simultaneously.
+<2> The step `my-input` is the root of the scenario.
+<3> The step `my-length` is a successor of the previous step and receives its output as input.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 scenario {
     minionsCount = 150
     profile {
-        regular(150, minionsCount) <1> 
-    }
-    .start()
-    .netty()
-    .tcp { <2>
-        name = "my-tcp"
-        connect {
-            address("localhost", 3000)
-            noDelay = true
-        }
-        request { tcpRequest1 }
-        metrics { connectTime = true }
-    }
-    .reuseTcp("my-tcp") { <3>
-        name = "reuse-tcp" 
-        iterate(20, Duration.ofMillis(100))
-        request { tcpRequest2 }
+        regular(150, minionsCount) <1>
     }
 }
-----
-<1> All 150 minions are deployed simultaneously.
-<2> The `.tcp` step ("my-tcp") is the root of the scenario.
-<3> The `.reuseTcp` step ("reuse-tcp") is a successor of the previous step ("my-tcp") and receives the previous step's output as its input.
-
-A step specification is configured such that:
-
-* The step receives the configuration closure {} as a parameter (as in `.tcp` and `.reuse-tcp` in the example above).
-+
-or
-* `.configure` is called after the step as in the example below:
-
-[source,kotlin,linenumbers]
-----
-    .reuseTcp("my-tcp") {
-        request { tcpRequest2 }
-    }.configure {
-        name = "reuse-tcp" 
-        iterate(20, Duration.ofMillis(100)) 
-        retryPolicy(instanceOfRetryPolicy) 
-        timeout(2000) 
+    .start()
+    .returns("My input") <2>
+    .configure {
+        name = "my-input"
+    }
+    .map { input -> input.length } <3>
+    .configure {
+        name = "my-length"
+        iterate(20, Duration.ofMillis(100))
     }
 ----
+<1> All 150 minions are deployed simultaneously.
+<2> The step `my-input` is the root of the scenario.
+<3> The step `my-length` is a successor of the previous step and receives its output as input.
+--
+======
+
+In Kotlin, the steps of most of the plugins receive their configuration closure as a parameter. For all the steps, the common options are set with `.configure`. In YAML and JSON, all the options are set in the object of the step:
+
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- map:
+    expression: size(input)
+    name: my-length
+    timeout: 2s
+    retry:
+      backoff: { retries: 3, delay: 500ms }
+    iterate: { times: 20, period: 100ms }
+    tags: { zone: europe }
+    report: { reportErrors: true }
+----
+
+Kotlin::
++
+[source,kotlin,linenumbers]
+----
+.map { input -> input.length }
+.configure {
+    name = "my-length"
+    timeout(Duration.ofSeconds(2))
+    retry(BackoffRetryPolicy(retries = 3, delay = Duration.ofMillis(500)))
+    iterate(20, Duration.ofMillis(100))
+    tag("zone" to "europe")
+    report { reportErrors = true }
+}
+----
+======
+
+[#_common_options]
+The common options are:
+
+[cols="2,2,4", options="header"]
+|===
+| Kotlin | YAML / JSON | Description
+
+| `name`
+| `name`
+| Name of the step, unique in the scenario.
+
+| `timeout()`
+| `timeout`
+| Duration after which an execution that is not complete fails.
+
+| `retry()`
+| `retry`
+| xref:develop-scenarios/scenario.adoc#_retry_policy[Retry policy] of the step, instead of the one of the scenario.
+
+| `iterate()`
+| `iterate`
+| Repeats the step a number of `times`, with an optional `period` between two executions (no delay by default). `stopOnError` stops the repetition after a failure (`false` by default).
+
+| `tag()`
+| `tags`
+| Tags of the factories where the step is executed.
+
+| `report { }`
+| `report`
+| `reportErrors`: whether the campaign is marked as failed when the step fails.
+
+| `unicast()`, `broadcast()`, `loop()`
+| `singleton`
+| xref:develop-scenarios/scenario.adoc#_data_distribution_from_the_singleton_step_to_the_load_minions[Distribution of the records] of a singleton step, for the steps that support it. In YAML and JSON, `type` (required) is `UNICAST`, `BROADCAST`, `LOOP` or `SEQUENTIAL`. `bufferSize` applies to `UNICAST` and `BROADCAST` only. Both `bufferSize` and `idleTimeout` are unlimited by default.
+|===
+
+In YAML and JSON, most of the steps have a short form, when a single option is set: `filter: input > 1` is equivalent to `filter: { expression: input > 1 }`. A step without any option is written with its name only, such as `flatten:`. See <<_options_of_the_steps_in_yaml_and_json>> for the options of each step.
+
 == Step context
 A step's context is the mechanism by which:
 
@@ -64,6 +149,41 @@ A step's context is the mechanism by which:
 . The output is forwarded to the next steps as input.
 
 Additionally, a step's context determines how prior errors are transported through the step.
+
+Most of the steps only give access to the input. Some of them also give access to the context, for example to read the identifier of the minion:
+
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- mapWithContext: context.minionId + "-" + toString(input)
+----
+
+Kotlin::
++
+[source,kotlin,linenumbers]
+----
+.mapWithContext { context, input -> "${context.minionId}-$input" }
+----
+======
+
+In YAML and JSON, the xref:develop-scenarios/declarative-scenarios.adoc#_expressions[expressions] can use the following variables:
+
+[cols="1,3", options="header"]
+|===
+| Variable | Description
+
+| `input`
+| Output of the previous step. Not available in `returns` and `catchExhaustedContext`, nor in an `execute` starting a chain.
+
+| `context`
+| Context of the execution: `minionId`, `scenarioName`, `stepName`, `stepIterationIndex`, `isTail` and `tags`. Available in `returns`, `execute`, `mapWithContext`, `catchExhaustedContext`, the meters, and the `key` of `verifyIncreasing` and `verifyDecreasing`.
+
+| `record`
+| In `innerJoin` only: the record to correlate, with its `value`, `minionId` and `stepName`.
+|===
 
 == Common load distribution steps
 === Fan-out
@@ -74,6 +194,27 @@ In the example below, `anyStep` receives the output of the previous step as inpu
 WARNING: If the entity returned by the step providing the data before the `.split` (`anyStep()` in the example) is liable to change, do not change it in one branch, as this would have side-effects on the other branch. Consider creating a deep clone of the record that is to be changed to avoid this issue.
 The _map_ and the _flatten_ steps each do something different with the data.
 
+[tabs]
+======
+
+YAML / JSON::
++
+--
+[source,yaml]
+----
+- map: input
+  split: # <1>
+    - - map: input.id
+      - validate: input > 0
+- flatten: # <2>
+- filterNotNull:
+----
+<1> List of the branches, each one being a step or a list of steps.
+<2> The main chain continues with the output of the step that was split.
+--
+
+Kotlin::
++
 [source,kotlin,linenumbers]
 ----
 .anyStep { }
@@ -82,8 +223,9 @@ The _map_ and the _flatten_ steps each do something different with the data.
             .validate{ ... }
     }
         .flatten()
-            .filterNotNull() 
+            .filterNotNull()
 ----
+======
 
 //A graphical representation of the above example is shown below. Note that both branches run concurrently, in no defined execution order.
 
@@ -99,19 +241,47 @@ You can join the branches in one of two ways:
 
 The following example uses the name of a concurrent step:
 
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+load:
+  - returns: { value: { key: 12 } }
+  - innerJoin:
+      using: toString(record.value.key)
+      on: my-datasource-poll-step # <1>
+      having: record.value.id # <2>
+  - map: input.second # <3>
+background:
+  - returns:
+      name: my-datasource-poll-step
+      value: { id: "12" }
+----
+<1> Name of a step declared in another chain.
+<2> Expression to extract the key from the right side, which should match the left side value.
+<3> `input.first` is the record of the left side, and `input.second` the one of the right side.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 .anyStep { } 
-    .innerJoin<EntityWithKey, EntityWithId>(
-        on = { "${it.key}" } 
-        with = "my-datasource-poll-step" <1>
-        having = { it.id } <2>
-    )
+    .innerJoin()
+    .using { "${it.value.key}" }
+    .on<EntityWithId>("my-datasource-poll-step") <1>
+    .having { it.value.id } <2>
     .map { } <3>
 ----
 <1> The step `my-datasource-poll-step` is declared in a parallel branch (or earlier in the same branch) and provides an output of type `EntityWithId` with a field `id` being a string in this example.
 <2> Closure to extract the key from the right side, which should match the left side value.
 <3> The result is a `Pair<EntityWithKey, EntityWithId>` where string representation of `key` of the `EntityWithKey` equals to the field `id` of the `EntityWithId`.
+--
+======
 
 Records coming from the right side are kept in a cache until one comes from the left side with the same key. Once used, they are evicted from the cache.
 
@@ -124,21 +294,67 @@ The step context after the join inherits from the one coming from the left.
 //insert operators-inner-join graphic here
 
 The following example creates a step directly in the join:
+
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- innerJoin:
+    using: toString(record.value.id)
+    on:
+      steps:
+        - returns: { value: { id: "12" } }
+    having: record.value.id
+- map: input.second
+----
+
+Kotlin::
++
 [source,kotlin,linenumbers]
 ----
     anyStep  { }
-        .innerJoin<EntityWithKey, EntityWithId>(
-            on = { "${it.key}" },
-            with = { 
-                r2dbc().poll{
-                    
-                }
-            },
-            having = { it.id }
-        )
+        .innerJoin()
+        .using { "${it.value.key}" }
+        .on { scenario ->
+            scenario.r2dbc().poll {
+
+            }
+        }
+        .having { it.value.id }
         .map {}
 ----
-This method is similar to naming a concurrent step except that a step is created in the join. The receiver of the `with` is the scenario.
+======
+This method is similar to naming a concurrent step except that a step is created in the join. In Kotlin, the argument of the function `on` is the scenario.
+
+When the records do not have to be correlated with a key, use:
+
+* `zip` to associate each input with the next record of another step.
+* `zipLast` to associate each input with the latest record of another step.
+
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- zipLast:
+    on:
+      steps:
+        - returns: "'My other input'"
+- map: toString(input.first) + ", " + input.second
+----
+
+Kotlin::
++
+[source,kotlin,linenumbers]
+----
+.zipLast { scenario -> scenario.returns("My other input") }
+.map { (input, other) -> "$input, $other" }
+----
+======
 
 === Error processing steps
 When an error occurs when executing a step, after all the potential retries, the step context being carried from top to bottom is marked as "exhausted".
@@ -147,12 +363,46 @@ From that point of the process, only the steps relevant for error processing are
 
 The steps relevant for error processing include:
 
-* `catchErrors`: takes the collection of errors as parameter to process them. In the example the number of previous errors to process is `10`.
+* `logErrors` writes the errors in the logs, with the logger `ERRORS` when none is specified. In Kotlin, `catchErrors` receives the collection of the errors, to process them in any other way.
++
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- logErrors: my-scenario.errors
+----
+
+Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
-.catchErrors(10)
+.logErrors(LoggerFactory.getLogger("my-scenario.errors"))
+// Or, for any other processing:
+.catchErrors { errors -> println("${errors.size} error(s) occurred") }
 ----
+======
+
+* `recover` continues the execution of the next steps after an error, without any input.
++
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- recover:
+----
+
+Kotlin::
++
+[source,kotlin,linenumbers]
+----
+.recover()
+----
+======
 
 * `catchExhaustedContext` detect when a coroutine context has been exhausted. It takes the full exhausted step context as a parameter. Available parameters for.catchExhaustedContext include:
 +
@@ -161,12 +411,28 @@ The steps relevant for error processing include:
 ** `stepName` = ""
 ** `isExhausted` = ""; available values are `true` (do not execute next step) or `false` (execute next step).
 +
-In the example, when a coroutine is exhausted, an error is returned indicating that the minion ID of the exhausted step is `250`.
+In the example, the scenario continues with the value `unknown` when a previous step failed.
++
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- catchExhaustedContext: { send: "'unknown'" }
+----
+
+Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
-.catchExhaustedContext(minionID = 250) 
+.catchExhaustedContext<String> { context ->
+    context.isExhausted = false
+    context.send("unknown")
+}
 ----
+======
 
 == Operators
 QALIPSIS provides default operators to tweak the execution of your scenario, that do not require the addition of plugins to your classpath.
@@ -175,15 +441,132 @@ Out-of-the-box QALIPSIS operators perform a variety of functions including data 
 
 Some of the commonly used operators are defined in this section.
 
+=== Creation operators
+This section provides an explanation and examples of the `returns`, `execute`, `pipe` and `blackHole` operators.
+
+* `returns` starts a chain with a single value.
++
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- returns:
+    value: { id: 42, region: europe }
+# Or, when the value depends on the context:
+- returns: "'order-' + context.minionId"
+----
+
+Kotlin::
++
+[source,kotlin,linenumbers]
+----
+.returns(mapOf("id" to 42, "region" to "europe"))
+// Or, when the value depends on the context:
+.returns<String> { context -> "order-${context.minionId}" }
+----
+======
+
+[#_sending_several_values]
+* `execute` sends any number of values to the next steps. It can start a chain or follow another step.
++
+[tabs]
+======
+
+YAML / JSON::
++
+--
+[source,yaml]
+----
+- execute: [ input.billingAddress, input.shippingAddress ] # <1>
+----
+<1> One or several expressions.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.execute<Order, Address> { context ->
+    val order = context.receive()
+    val isTail = context.isTail
+    context.isTail = false <1>
+    context.send(order.billingAddress)
+    context.isTail = isTail
+    context.send(order.shippingAddress)
+}
+----
+<1> Only the last value should be marked as the tail, otherwise the minion could complete too early.
+--
+======
++
+To compute a value for each item of a list:
++
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- execute:
+    forEach: input.products
+    as: product # The variable is named `item` by default.
+    send: product.price * 1.2
+----
+
+Kotlin::
++
+[source,kotlin,linenumbers]
+----
+.flatMap { order -> order.products.map { product -> product.price * 1.2 }.asFlow() }
+----
+======
+
+* `pipe` forwards the input unchanged, and `blackHole` consumes it without any output.
++
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- pipe:
+- blackHole:
+----
+
+Kotlin::
++
+[source,kotlin,linenumbers]
+----
+.pipe()
+.blackHole()
+----
+======
+
 === Timing operators
 This section provides an explanation and examples  of the `delay`, `randomDelay`, `pace`, `acceleratingPace`, and `constantPace` timing operators.
 
 * `delay` adds a constant delay before executing the next step, keeping the same execution pace as the previous step. The delay must be at least 1 ms long, and its precision is one millisecond: a fraction of millisecond is ignored. In the example, the `delay` between steps is set to `123` MS.
 +
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- delay: 123ms
+----
+
+Kotlin::
++
 [source,kotlin,linenumbers]
 ----
-.delay(Duration.ofMillis(123)) 
+.delay(Duration.ofMillis(123))
 ----
+======
 
 * `randomDelay` adds a delay drawn at random for each execution before executing the next step. The delay is between a
 minimum, which defaults to `0` and cannot be negative, and a maximum, which defaults to `1` second, must be at least
@@ -191,64 +574,163 @@ minimum, which defaults to `0` and cannot be negative, and a maximum, which defa
 with a fraction of millisecond are truncated. In the example, each execution is
 delayed between `50` and `200` MS.
 +
-[source,kotlin,linenumbers]
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
 ----
-.randomDelay(min = Duration.ofMillis(50), max = Duration.ofMillis(200))
+- randomDelay: { min: 50ms, max: 200ms }
 ----
-or, with the bounds in milliseconds:
+
+Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
+.randomDelay(min = Duration.ofMillis(50), max = Duration.ofMillis(200))
+// Or, with the bounds in milliseconds:
 .randomDelay(50, 200)
 ----
-Without argument, `.randomDelay()` delays each execution between `0` and `1` second.
+======
++
+Without argument, `randomDelay` delays each execution between `0` and `1` second.
 
 * `pace` ensures that the next step is executed at an expected pace, whatever the pace of the input is. The calculation applies independently to each minion. In the following examples, the `pace` is set to `10` MS.
++
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- pace: { expression: pastPeriodMs + 10 }
+----
+
+Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
 .pace { pastPeriodMs -> pastPeriodMs + 10 }
 ----
-or
-+
-[source,kotlin,linenumbers]
-----
-.pace(Duration.ofMillis(10))
-----
+======
 
 * `acceleratingPace` reduces the waiting interval for each iteration; to slow down the pace, use an accelerator lower than 1. In the example, the start pace is set to 20 MS, the acceleration is set to 2.0; the end pace is set to `4` MS.
 +
-[source,kotlin,linenumbers]
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
 ----
-.acceleratingPace(20, 2.0, 4) 
+- pace:
+    accelerating: { startPeriodMs: 20, accelerator: 2, minPeriodMs: 4 }
 ----
 
+Kotlin::
++
+[source,kotlin,linenumbers]
+----
+.acceleratingPace(20, 2.0, 4)
+----
+======
+
 * `constantPace` applies a constant pace to execute the successor steps. The `constant pace` is set to `20` MS in the example.
++
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- pace: { constant: 20ms }
+----
+
+Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
 .constantPace(20)
 ----
+======
 
 === Filter operators
 This section provides an explanation and examples of the `validate`, `filter`, `verify`, `verifyIncreasing` and `verifyDecreasing` filter operators.
 
 * `validate` validates the input. If errors are returned, the step context is marked as exhausted and can then only be processed by error processing steps. In the example, steps with an input specification that is not an even integer return an error and are marked as exhausted.
 +
-[source,kotlin,linenumbers]
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
 ----
-.validate{ if(it % 2 != 0) listOf(StepError("The input should be even")) else emptyList() } 
+- validate:
+    - { expression: input % 2 == 0, message: "The input should be even" }
 ----
 
-* `filter` removes the step contexts having an input not matching the filter specification.  In the example, steps with an input specification that is not an even integer are filtered out.
+Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
-.filter(is even)
+.validate{ if(it % 2 != 0) listOf(StepError("The input should be even")) else emptyList() }
 ----
+======
+
+* `filterNotNull` only forwards the inputs that are not null.
++
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- filterNotNull:
+----
+
+Kotlin::
++
+[source,kotlin,linenumbers]
+----
+.filterNotNull()
+----
+======
+
+* `filter` removes the step contexts having an input not matching the filter specification.  In the example, steps with an input specification that is not an even integer are filtered out.
++
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- filter: input % 2 == 0
+----
+
+Kotlin::
++
+[source,kotlin,linenumbers]
+----
+.filter { it % 2 == 0 }
+----
+======
 `filter` is a silent equivalent of `validate`; it does not generate an error and does not mark the step context as exhausted.
 
 * `verify` validates assertions rather than the input data quality/safety that is validated by `validate`. In the example, .verify confirms that that the batteryLevel property of the foundedBatteryState is exactly the same as the batteryLevel property of the savedBatteryState. If the two values are not the same, an error is returned and the step is marked as exhausted.
++
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- verify: input.second.batteryLevel == input.first.batteryLevel
+----
+
+Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
@@ -258,6 +740,60 @@ This section provides an explanation and examples of the `validate`, `filter`, `
     foundedBatteryState.batteryLevel shouldBeExactly savedBatteryState.batteryLevel
 }
 ----
+======
++
+[#_conditions]
+Several conditions can be verified at once, each one with its own message. All the conditions are verified, and the messages of all the ones that are not satisfied are reported:
++
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- verify:
+    - input.status == 200
+    - expression: input.duration < 500
+      message: "The order {{ input.id }} took {{ input.duration }} ms"
+----
+
+Kotlin::
++
+[source,kotlin,linenumbers]
+----
+.verify { order ->
+    assertAll(
+        { assertEquals(200, order.status) },
+        { assertTrue(order.duration < 500) { "The order ${order.id} took ${order.duration} ms" } }
+    )
+}
+----
+======
+
+* `verifyAndMap` verifies the input as `verify`, then converts it.
++
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- verifyAndMap:
+    that: input.status == 200
+    map: input.id
+----
+
+Kotlin::
++
+[source,kotlin,linenumbers]
+----
+.verifyAndMap { order ->
+    assertEquals(200, order.status)
+    order.id
+}
+----
+======
 
 ==== Verifying the evolution of a value: `verifyIncreasing` and `verifyDecreasing`
 
@@ -265,6 +801,27 @@ This section provides an explanation and examples of the `validate`, `filter`, `
 
 Under load, a strict rule is often unrealistic (eventual consistency, records delivered out of order): instead of failing at the first violation, the steps verify that at least a percentage of the transitions evolve in the expected direction.
 
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- verifyIncreasing:
+    name: entity-version
+    key: input.entityId
+    value: input.version
+    percentile: 99 # At least 99 % of the transitions have to be increasing.
+- verifyDecreasing:
+    name: remaining-quota
+    key: input.accountId
+    value: input.remaining
+    percentile: 99.5
+----
+
+Kotlin::
++
 [source,kotlin,linenumbers]
 ----
 import io.qalipsis.api.steps.verifyDecreasing
@@ -285,6 +842,7 @@ import io.qalipsis.api.steps.verifyIncreasing
     percentile(99.5)
 }
 ----
+======
 
 * `name`: name of the step.
 * `keyExtractor`: extracts, from the step context and the input, the key identifying the series of values to verify. Records with a `null` key are ignored.
@@ -305,6 +863,24 @@ How it works:
 ====
 The records that a step emits for a minion are processed concurrently by the next steps: they can reach the verification in a different order than they were emitted, for example after `flatten()`. In that case, use `orderedBy` with an order carried by the records, otherwise the result changes from one campaign to the next.
 
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- returns:
+    value: [ { index: 0, value: 1 }, { index: 1, value: 2 }, { index: 2, value: 2 }, { index: 3, value: 3 } ]
+- flatten:
+- verifyIncreasing:
+    name: increasing-values
+    key: context.minionId
+    value: input.value
+    orderedBy: input.index
+----
+
+Kotlin::
++
 [source,kotlin,linenumbers]
 ----
 .returns { listOf(1, 2, 2, 3, 5).withIndex() }
@@ -315,6 +891,7 @@ The records that a step emits for a minion are processed concurrently by the nex
     valueExtractor = { indexed -> indexed.value }
 ).orderedBy { indexed -> indexed.index }
 ----
+======
 ====
 
 The counts are sent to the combination every second, which can be changed in the configuration of the factories:
@@ -331,27 +908,78 @@ This section provides an explanation and examples  of the `map`, `mapWithContext
 
 * `map` converts each input element into another element in the output. In the example, `.map`  multiplies each of its input values (`it`) by `3`.
 +
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- map: input * 3
+----
+
+Kotlin::
++
 [source,kotlin,linenumbers]
 ----
 .map { it * 3 }
 ----
+======
 * `mapWithContext` provides the same capability as `map` but with the step context as an additional argument. In the example, `.mapWithContext` returns the value of its input (`it`) and the input value times `3`.
++
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- mapWithContext: context.minionId + "-" + toString(input)
+----
+
+Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
-.mapWithContext{ context, input -> context.minionId + "-" + input } 
+.mapWithContext{ context, input -> context.minionId + "-" + input }
 ----
+======
 
 * `flatMap` converts a collective input into a single element in the output, with a user-defined strategy. In the example, `flatmap` converts a collection from the property `members` of the input into a flow. Each record of `members` will be individually provided to the next steps..
++
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- flatMap: input.members
+----
+
+Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
 .flatMap { input -> flowOf(*input.members.toTypedArray()) }
 ----
+======
 
 * `flatten` converts a collective input into a single element in the output for a known collective type (array, iterable, etc.), keeping each item unchanged.
 +
 In the example, the .flatten converts the output of the .map functions into a single collection of integers where each integer is either the original integer multiplied by 3 or the original integer plus 100.  [3, 103, 6, 106, 9, 109].
++
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- map: input * 3
+- map: "[ input, input + 100 ]"
+- flatten:
+----
+
+Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
@@ -359,13 +987,27 @@ In the example, the .flatten converts the output of the .map functions into a si
 .map { arrayOf(it, it + 100) }
 .flatten()
 ----
+======
 
 * `onEach` executes one or several statements on each element of the input and forwards them unchanged to the output. The example prints the input of the  `.onEach` step to the console.
 +
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- onEach: "Received {{ input }}"
+----
+
+Kotlin::
++
 [source,kotlin,linenumbers]
 ----
-.onEach { input -> { println(input) }
+.onEach { input -> println(input) }
 ----
+======
 
 === Caching operators
 This section provides an explanation and examples of the `shelve` and `unshelve` caching operators.
@@ -373,10 +1015,23 @@ This section provides an explanation and examples of the `shelve` and `unshelve`
 * `shelve` caches the provided values in a shared cache. In the example, `.shelve` creates a new sequence by transforming each element of the original sequence into a map of key-value pairs (`"value-1" to it + 1`).
 
 +
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- shelve:
+    values: { value-1: "{{ input + 1 }}" }
+----
+
+Kotlin::
++
 [source,kotlin,linenumbers]
 ----
 .shelve { input -> mapOf("value-1" to input + 1) }
 ----
+======
 +
 When using a distributed architecture, make sure the cached value can be serialized by the used implementation of shared state registry. The ID of the minion is automatically added to the key to avoid collision.
 
@@ -384,10 +1039,48 @@ When using a distributed architecture, make sure the cached value can be seriali
 +
 It then extracts the values associated with the key `"value-1"`, which is of type `Double`. The extracted values are collected into a new collection of type `List<Double>`.
 +
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- unshelve: value-1
+----
+
+Kotlin::
++
 [source,kotlin,linenumbers]
 ----
 .unshelve<Int, Double>("value-1")
 ----
+======
++
+The output is a pair: the first element is the input of the step, the second one is the value. The value is deleted from the cache, unless the option `delete` is `false`.
++
+When several keys are requested, the second element of the pair contains the values by key, and the values are kept in the cache by default:
++
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- unshelve: { keys: [ value-1, value-2 ] }
+# Or, to delete the values:
+- unshelve: { keys: [ value-1, value-2 ], delete: true }
+----
+
+Kotlin::
++
+[source,kotlin,linenumbers]
+----
+.unshelve("value-1", "value-2")
+// Or, to delete the values:
+.unshelveAndDelete("value-1", "value-2")
+----
+======
 
 === Flow operators
 This section provides an explanation and examples of the `stage` flow operator.
@@ -395,6 +1088,24 @@ This section provides an explanation and examples of the `stage` flow operator.
 * `stage` groups a linear graph of steps.
 +
 Stages are not mandatory in a scenario, but provide a convenient way to iterate steps. In the example, after `flatten()` is completed it repeats 5 times starting at the first map.
++
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- stage:
+    name: my-stage
+    iterate: { times: 5 }
+    steps:
+      - map: input * 3
+      - map: "[ input, input + 100 ]"
+      - flatten:
+----
+
+Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
@@ -406,6 +1117,7 @@ Stages are not mandatory in a scenario, but provide a convenient way to iterate 
     iterate(5)
 }
 ----
+======
 
 === Combining operators
 The most often used combining operator is `collect`.
@@ -414,8 +1126,122 @@ The most often used combining operator is `collect`.
 
 In the example, `.collect` collects the elements of a workflow with a timeout of `1` second or until there are 10 items in the collection. After one second or when 10 items are collected, the collection is provided to the next steps.
 
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- collect: { timeout: 1s, batchSize: 10 }
+----
+
+Kotlin::
++
 [source,kotlin,linenumbers]
 ----
 .collect(Duration.ofSeconds(1), 10)
 ----
+======
 
+== Options of the steps in YAML and JSON
+
+This section lists the options specific to each step when it is written in YAML or JSON, in addition to the <<_common_options,common ones>>. The short form is used when a single option is set.
+
+[cols="2,3,4", options="header"]
+|===
+| Step | Options | Description
+
+| `returns`
+| `expression` (short form) or `value`
+| Sends a single value. `value` accepts any value, list or object, whose texts can contain expressions.
+
+| `execute`
+| `send` (short form), `forEach`, `as`
+| <<_sending_several_values,Sends several values>>.
+
+| `pipe`, `singletonPipe`, `blackHole`
+| None
+| Forward the input, or consume it without any output.
+
+| `map`, `mapWithContext`
+| `expression` (short form)
+| Convert the input.
+
+| `flatMap`
+| `expression` (short form)
+| Sends each item of the list returned by the expression.
+
+| `flatten`, `filterNotNull`
+| None
+| Send each item of the input, or only the inputs that are not null.
+
+| `filter`
+| `expression` (short form)
+| Only forwards the inputs satisfying the condition.
+
+| `onEach`
+| `log` (short form), `level`, `logger`
+| Logs a message for each input, with the level `INFO` and the logger `io.qalipsis.scenario` by default.
+
+| `validate`
+| `rules` (short form)
+| Adds an error for each <<_conditions,condition>> that is not satisfied.
+
+| `verify`
+| `that` (short form)
+| Fails when a <<_conditions,condition>> is not satisfied.
+
+| `verifyAndMap`
+| `that`, `map`
+| Same as `verify`, then converts the input with the expression `map`.
+
+| `verifyIncreasing`, `verifyDecreasing`
+| `name`, `key`, `value`, `orderedBy`, `percentile`
+| Verify the evolution of a value.
+
+| `collect`
+| `timeout`, `batchSize`
+| Groups the inputs into lists.
+
+| `shelve`
+| `key` (short form) with an optional `value`, or `values`
+| Saves the input, the result of the expression `value`, or several `values` by key.
+
+| `unshelve`
+| `key` (short form) or `keys`, `delete`
+| Reads the values. The output is a pair: `input.first` is the input of the step, `input.second` the value, or the values by key when `keys` is used. `delete` is `true` by default with `key`, and `false` with `keys`.
+
+| `delay`
+| `duration` (short form)
+| Waits before forwarding the input.
+
+| `randomDelay`
+| `min`, `max`
+| Waits for a random duration.
+
+| `pace`
+| `constant`, `accelerating` or `expression`
+| Forwards the inputs at a given pace.
+
+| `innerJoin`
+| `using`, `on`, `having`, `cacheTimeout`
+| Correlates the records of two steps having the same key.
+
+| `zip`, `zipLast`
+| `on`
+| Associate each input with the next or the latest record of another step.
+
+| `logErrors`
+| `logger` (short form)
+| Logs the errors of the previous steps, with the logger `ERRORS` by default.
+
+| `recover`, `catchExhaustedContext`
+| `recover` and `send`, for `catchExhaustedContext` only
+| Continue after the failure of a previous step.
+
+| `counter`, `gauge`, `rate`, `summary`, `throughput`, `timer`
+| `name`, `value`, `percentiles`, `shouldSatisfy`
+| Meters. `percentiles` lists the percentiles to compute without any expectation, for `summary`, `throughput` and `timer`.
+|===
+
+In `innerJoin`, `zip` and `zipLast`, the option `on` is either the name of another step, declared before or after, or a chain only used for this purpose: `+on: { steps: [ ... ] }+`.

@@ -1,0 +1,339 @@
+= Declarative scenarios
+
+== Overview
+
+A declarative scenario is described in a YAML or JSON file instead of Kotlin code. You can add, change and execute it without compiling a project.
+
+QALIPSIS creates the same scenario from a file as from the xref:develop-scenarios/scenario.adoc[Kotlin DSL]: the minions, the execution profiles, the retry policies and the steps behave in the same way. Scenarios in Kotlin and declarative scenarios can be executed in the same campaign.
+
+This page only describes the rules specific to the files. The configuration and the steps are described, with examples in both formats, in xref:develop-scenarios/scenario.adoc[Scenario specifications], xref:develop-scenarios/steps.adoc[Step specifications] and xref:develop-scenarios/statistic-steps.adoc[Statistical Steps and Assertions].
+
+[IMPORTANT]
+====
+The version 0.19 is in development. All the xref:develop-scenarios/steps.adoc[steps of QALIPSIS] are available, but the ones of the plugins are not supported yet.
+====
+
+== A first example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+qalipsis: 1 # <1>
+scenario: # <2>
+  name: checkout
+  description: Orders products in the web shop
+  minionsCount: 1000
+  profile:
+    regular: { periodMs: 1000, minionsCountProLaunch: 50 }
+load: # <3>
+  - returns: "'My order'"
+  - verify:
+      that: input == "My order"
+      name: verify-order
+      timeout: 5s
+----
+<1> Version of the format, always `1`.
+<2> Configuration of the scenario.
+<3> Chain of steps executed by all the minions, equivalent to the steps after `.start()` in Kotlin.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+@Scenario(name = "checkout", description = "Orders products in the web shop")
+fun checkout() {
+    scenario { <1>
+        minionsCount = 1000
+        profile {
+            regular(1000, 50)
+        }
+    }
+        .start() <2>
+        .returns("My order")
+        .verify { input -> assertEquals("My order", input) }
+        .configure {
+            name = "verify-order"
+            timeout(Duration.ofSeconds(5))
+        }
+}
+----
+<1> Configuration of the scenario.
+<2> Chain of steps executed by all the minions.
+--
+======
+
+The same structure can be written in JSON, in a file with the extension `json`.
+
+== Where to store the files
+
+* In the folder `scenarios` of the resources of your project, for example `src/main/resources/scenarios/checkout.yaml`. The files are then packaged with the project, and the ones with the extension `yaml`, `yml` or `json` are loaded automatically, including the ones of the sub-folders.
+* Anywhere else, when you pass their path at start-up. See xref:up-and-running/execute-qalipsis.adoc#_scenario_files_standalone_and_factory_only[Scenario files].
+
+A YAML file can contain several scenarios, separated by a line `---`. The name of each scenario has to be unique among all the scenarios, declarative or not.
+
+== Structure of a file
+
+[cols="1,1,3", options="header"]
+|===
+| Key | Required | Description
+
+| `qalipsis`
+| Yes
+| Version of the format: `1`.
+
+| `scenario`
+| Yes
+| xref:develop-scenarios/scenario.adoc#_default_scenario_configuration[Configuration of the scenario]. In addition, `configuration` <<_declaring_the_properties,declares the properties and secrets>> expected by the scenario.
+
+| `load`
+| Yes
+| Chain of steps under load, executed by all the minions.
+
+| `background`
+| No
+| List of the chains that are not under load, each one executed by a single minion. Each item is a step or a list of steps.
+
+| `expressionLanguage`
+| No
+| Language of the <<_expressions,expressions>>. The default and only value is `cel`.
+|===
+
+An unknown key, or a key set twice in the same object, is an error.
+
+A chain is a list of steps, where each step receives the output of the previous one. A chain of a single step can be written without list. Each item of the list has exactly one type of step as key, and its options as value. The key `split` next to it declares its xref:develop-scenarios/steps.adoc#_fan_out[branches].
+
+The durations are written with a unit, such as `500ms`, `10s`, `5m` or `1h`, or in the ISO-8601 format, such as `PT10S`.
+
+== Expressions
+
+An expression computes a value, for example from the output of the previous step. Expressions are written in the https://cel.dev[Common Expression Language, window=_blank] (CEL).
+
+[IMPORTANT]
+====
+This section, as well as <<_configuration_properties>> and <<_secrets>>, only applies to the scenarios written in *YAML or JSON*. In a Kotlin scenario, use the Kotlin language, and see xref:up-and-running/advanced-configuration/configuration-and-dependency-injection.adoc[Configuration and dependency injection] to read the configuration.
+====
+
+Expressions are used in two ways:
+
+* The options expecting an expression, such as `count` in the profile `define`, contain the expression itself: `count: totalMinions / 10`.
+* In the other options, an expression is surrounded by `{{` and `}}`: `"/orders/{{ input.id }}"`. Quote the text when it starts with a brace, otherwise YAML reads it as an object.
+
+An option made of a single expression keeps the type of the result; as soon as it is mixed with text, the result is a text. To write double braces in a text, use `+{{ '{{' }}+`.
+
+In a step, the variable `input` is the output of the previous step. See xref:develop-scenarios/steps.adoc#_step_context[Step context] for the other variables.
+
+The functions, such as `lowercase`, `default`, `map` or `toJson`, are described in xref:develop-scenarios/expression-language.adoc[Expression language of the declarative scenarios].
+
+[#_constant_and_runtime_expressions]
+=== Constant and runtime expressions
+
+An expression that only uses literals, the configuration, the secrets and the environment variables is *constant*: it is evaluated once, when the scenario is loaded, and any error is reported at that time.
+
+An expression that uses a variable such as `input`, the current time or a random value is a *runtime* expression, evaluated at each execution. It is refused in the options whose value has to be known when the scenario is loaded, such as `minionsCount`, `timeout` or the name of a step.
+
+[#_configuration_properties]
+== Configuration properties
+
+The expressions of a declarative scenario read the xref:up-and-running/configuration/provide-configuration.adoc[configuration of QALIPSIS] with the function `config`. You can then execute the same file in several environments:
+
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+qalipsis: 1
+scenario:
+  name: checkout
+  minionsCount: "{{ config('load.minions', 100) }}"
+----
+
+Kotlin::
++
+[source,kotlin,linenumbers]
+----
+@Scenario("checkout")
+fun checkout(@Property(name = "load.minions", orElse = "100") minions: Int) {
+    scenario {
+        minionsCount = minions
+    }
+}
+----
+======
+
+[source,shell]
+----
+java -jar my-project-qalipsis.jar --autostart -f checkout.yaml -c load.minions=5000
+----
+
+[cols="1,2", options="header"]
+|===
+| Expression | Result
+
+| `+config("target.url")+`
+| Value of the property. The scenario is not loaded when the property is not set.
+
+| `+config.target.url+`
+| Same as above, for the keys made of letters, digits and underscores.
+
+| `+config("load.minions", 100)+`
+| Value of the property, or `100` when it is not set. The value is converted into the type of the default one.
+
+| `+has(config.target.url)+`
+| Whether the property is set.
+
+| `+env("HOME")+`, `+env("HOME", "/tmp")+`
+| Value of an environment variable.
+|===
+
+The key is always a text between quotes, and cannot be computed. Write the words of a key in lower case separated by hyphens, such as `target.base-url`.
+
+=== Declaring the properties
+
+Declare the properties expected by the scenario in `scenario.configuration`, to give them a type, a default value and a description:
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+scenario:
+  name: checkout
+  minionsCount: "{{ config.load.minions }}"
+  configuration:
+    target.url: http://localhost:8080 # <1>
+    load.minions: { type: integer, default: 100 }
+    shop.region: { description: Region of the shop } # <2>
+    shop.api-token: { secret: true } # <3>
+----
+<1> Short form, with only the default value.
+<2> Without default value, the property is required.
+<3> <<_secrets,Secret>>, always required.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+@Scenario("checkout")
+fun checkout(
+    @Property(name = "target.url", orElse = "http://localhost:8080") targetUrl: String, <1>
+    @Property(name = "load.minions", orElse = "100") minions: Int,
+    @Property(name = "shop.region") region: String, <2>
+    @Property(name = "shop.api-token") apiToken: String <3>
+) {
+    // ...
+}
+----
+<1> With a default value.
+<2> Without default value, the property is required.
+<3> In Kotlin, a secret is a property as any other one.
+--
+======
+
+[cols="1,1,3", options="header"]
+|===
+| Key | Default | Description
+
+| `type`
+| `string`
+| `string`, `integer`, `decimal`, `boolean` or `duration`.
+
+| `default`
+|
+| Value used when the property is not set. Without it, the scenario is not loaded when the property is missing, even if no expression uses it.
+
+| `description`
+|
+| Purpose of the property.
+
+| `secret`
+| `false`
+| Whether the value is a secret. `type` and `default` are then not accepted.
+|===
+
+The declaration is optional. The value of a property that is not declared is a text, unless a default value is given to `config`.
+
+[#_secrets]
+== Secrets
+
+Do not write passwords or tokens in the scenario files: the expressions of a declarative scenario read them with the function `secret`.
+
+[source,yaml]
+----
+authorization: "Bearer {{ secret('shop.api-token') }}"
+----
+
+A secret is searched in the following places, in this order:
+
+. The configuration property `qalipsis.secrets.<key>`, for example the environment variable `QALIPSIS_SECRETS_SHOP_API_TOKEN`.
+. A file having the key as name, such as `/run/secrets/shop.api-token`, as mounted by Docker and Kubernetes. The line break at the end of the file is ignored.
+
+[cols="2,1,3", options="header"]
+|===
+| Property | Default | Description
+
+| `scenarios.secrets.directories`
+| `/run/secrets`
+| Directories of the files, separated by commas.
+|===
+
+The key only contains letters, digits, dots, hyphens and underscores. The scenario is not loaded when a secret does not exist.
+
+=== Protection of the secrets
+
+* The values of the secrets used in the scenarios are replaced by `+******+` in the logs, the events, the reports and the error messages.
+* A value computed from a secret, such as `+base64(secret("shop.api-token"))+`, is protected as the secret itself when the expression is constant.
+* A secret is refused in the options displayed to the users, such as `name` and `tags`.
+
+[WARNING]
+====
+The secrets shorter than 4 characters are not masked, because they would match too many unrelated texts. A value computed at runtime from a secret and other data, such as a signature, is not masked either.
+
+The masking is a last protection: do not write secrets on purpose in the logs or the events.
+====
+
+== Reusing a part of a file
+
+In YAML, an object or a list can be named with an anchor (`&`) and reused with an alias (`*`) in the same file. Anchors on single values are not supported.
+
+[source,yaml]
+----
+load:
+  - returns:
+      expression: "'My order'"
+      retry: &standard-retry
+        backoff: { retries: 3, delay: 500ms }
+  - verify:
+      that: input == "My order"
+      retry: *standard-retry
+----
+
+== Verifying the scenarios
+
+Verify your files without running any campaign with the option `--validate`:
+
+[source,shell]
+----
+java -jar my-project-qalipsis.jar -f checkout.yaml --scenario-file-only --validate
+----
+
+The errors mention the file, the line and the column of the faulty value:
+
+----
+checkout.yaml:20:5: The step 'unknown' is unknown, expected: ...
+----
+
+The configuration and the secrets required by the scenarios have to be available for the validation as well.
+
+See xref:up-and-running/execute-qalipsis.adoc#_validation_of_the_scenarios_standalone_only[Validation of the scenarios] for more details.

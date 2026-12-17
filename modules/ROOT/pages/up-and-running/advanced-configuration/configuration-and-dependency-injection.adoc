@@ -91,24 +91,44 @@ QALIPSIS only supports name qualifiers; but you can read more about other qualif
 
 Properties for the runtime property sources are also injectable in scenarios via parameters of constructors and methods.
 
-[source,kotlin, linenumbers]
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+qalipsis: 1
+scenario:
+  name: login-select-and-checkout
+load:
+  - pipe:
+  - pace:
+      constant: "{{ config('ecommerce-purchase.action-pace', '10s') }}"
+----
+
+Kotlin::
++
+[source,kotlin,linenumbers]
 ----
 import io.qalipsis.api.annotations.Property
 
 class EcommercePurchase {
 
     @Scenario("login-select-and-checkout")
-    fun fromLoginToCheckout(@Property(name = "ecommerce-purchase.action-pace", orElse = "10s") actionPaceDuration: Duration) { // <1>
+    fun fromLoginToCheckout(@Property(name = "ecommerce-purchase.action-pace", orElse = "10s") actionPaceDuration: Duration) {
         scenario {
             // ...
         }
+        .start()
+        .pipe()
         .constantPace(actionPaceDuration.toMillis())
         // ...
     }
 }
 ----
+======
 
-The default value set in `orElse` is optional.
+The default value, set in `orElse` in Kotlin and as second argument of `config` in YAML and JSON, is optional. See xref:develop-scenarios/declarative-scenarios.adoc#_configuration_properties[Configuration properties] for more details about the declarative scenarios.
 
 The value of `ecommerce-purchase.action-pace` can then be specified in the `qalipsis.yml` file or as a command line argument when starting QALIPSIS.
 

@@ -25,6 +25,8 @@ Instead of asking “did this step run?”, statistical steps allow campaigns to
 
 * Were counters, rates, or sizes within expected operational ranges?
 
+TIP: The examples are given side by side in YAML and in Kotlin, and the same YAML structure can be written in JSON. Select your preferred format once: it applies to all the examples of the documentation. See xref:develop-scenarios/declarative-scenarios.adoc[Declarative scenarios] for the rules specific to the files.
+
 === High-Level Behavior
 
 * Each statistical step records numeric values into one or more *meters* during execution.
@@ -94,50 +96,151 @@ These operators are declarative and describe failure conditions in a readable an
 
 Fails the step if the evaluated value is less than or equal to the specified threshold.
 
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- { statistic: count, isGreaterThan: 10 }
+----
+
+Kotlin::
++
 [source,kotlin]
+----
 count.isGreaterThan(threshold = 10.0)
+----
+======
 
 ==== isGreaterThanOrEqual
 
 Fails the step if the evaluated value is less than the specified threshold.
 
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- { statistic: mean, isGreaterThanOrEqual: 100 }
+----
+
+Kotlin::
++
 [source,kotlin]
+----
 mean.isGreaterThanOrEqual(threshold = 100.0)
+----
+======
 
 ==== isLessThan
 
 Fails the step if the evaluated value is greater than or equal to the specified threshold.
 
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- { statistic: max, isLessThan: 500 }
+----
+
+Kotlin::
++
 [source,kotlin]
+----
 max.isLessThan(threshold = 500.0)
+----
+======
 
 ==== isLessThanOrEqual
 
 Fails the step if the evaluated value is greater than the specified threshold.
 
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- { statistic: value, isLessThanOrEqual: 20 }
+----
+
+Kotlin::
++
 [source,kotlin]
+----
 value.isLessThanOrEqual(threshold = 20.0)
+----
+======
 
 ==== isEqual
 
 Fails the step if the evaluated value is not exactly equal to the specified value.
 
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- { statistic: count, isEqual: 42 }
+----
+
+Kotlin::
++
 [source,kotlin]
+----
 count.isEqual(threshold = 42.0)
+----
+======
 
 ==== isBetween
 
 Fails the step if the evaluated value is outside the inclusive range [lowerBound, upperBound].
 
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- { statistic: current, isBetween: [ 0.8, 0.95 ] }
+----
+
+Kotlin::
++
 [source,kotlin]
+----
 current.isBetween(lowerBound = 0.8, upperBound = 0.95)
+----
+======
 
 ==== isNotBetween
 
 Fails the step if the evaluated value is inside the inclusive range [lowerBound, upperBound].
 
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- { statistic: current, isNotBetween: [ 0.1, 0.2 ] }
+----
+
+Kotlin::
++
 [source,kotlin]
+----
 current.isNotBetween(lowerBound = 0.1, upperBound = 0.2)
+----
+======
 
 === Meter Block and Expectations
 
@@ -178,6 +281,24 @@ Counters are typically used to assert:
 
 === Example
 
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- counter:
+    name: requests
+    value: input.requestCount
+    shouldSatisfy:
+      - { statistic: count, isLessThan: 5 } # Fail if count >= 5.0.
+      - { statistic: count, isGreaterThanOrEqual: 7 } # Fail if count < 7.0.
+      - { statistic: count, isBetween: [ 5, 8 ] } # Fail if count is outside [5.0, 8.0].
+----
+
+Kotlin::
++
 [source,kotlin]
 ----
 stepSpecification.counter(name = "requests") { ctx, input ->
@@ -190,6 +311,7 @@ stepSpecification.counter(name = "requests") { ctx, input ->
         count.isBetween(5.0, 8.0)  // Fail if count is outside [5.0, 8.0].
     }
 ----
+======
 
 === Gauge Meter
 
@@ -226,6 +348,22 @@ When upgrading, pass `operation = GaugeOperation.ADD` to the gauge steps relying
 
 === Example
 
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- gauge:
+    name: queue-depth
+    value: input.currentDepth
+    shouldSatisfy:
+      - { statistic: value, isEqual: 13 } # Fail if the latest value != 13.0.
+      - { statistic: value, isLessThanOrEqual: 20 } # Fail if the latest value > 20.0.
+----
+
+Kotlin::
++
 [source,kotlin]
 ----
 stepSpecification.gauge(name = "queue-depth") { ctx, input ->
@@ -235,9 +373,27 @@ stepSpecification.gauge(name = "queue-depth") { ctx, input ->
     value.isLessThanOrEqual(20.0) // Fail if the latest value > 20.0.
 }
 ----
+======
 
 The same step, when the input only carries the variation of the queue depth since the previous record:
 
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- gauge:
+    name: queue-depth
+    operation: ADD
+    value: input.addedItems
+    shouldSatisfy:
+      - { statistic: value, isLessThanOrEqual: 20 } # Fail if the sum of the variations > 20.0.
+----
+
+Kotlin::
++
 [source,kotlin]
 ----
 import io.qalipsis.api.meters.steps.GaugeOperation
@@ -248,6 +404,7 @@ stepSpecification.gauge(name = "queue-depth", operation = GaugeOperation.ADD) { 
     value.isLessThanOrEqual(20.0) // Fail if the sum of the variations > 20.0.
 }
 ----
+======
 
 === Rate Meter
 The Rate meter compares two related quantities and evaluates their relationship as a ratio.
@@ -291,12 +448,47 @@ execution, such as total attempts, processed items, or expected capacity.
 
 Both values are treated as **deltas**, meaning they are added to the existing
 internal counters rather than replacing them.
-[source,kotlin]
+
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+value:
+  observedDelta: <expression returning a number>
+  totalDelta: <expression returning a number>
+----
+
+Kotlin::
++
+[source,kotlin,linenumbers]
 ----
 (StepContext<INPUT, INPUT>, INPUT) -> RateIncrement
 ----
+======
+
 === Example
 
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- rate:
+    name: event-rate
+    value:
+      observedDelta: input.successCount
+      totalDelta: input.attemptCount
+    shouldSatisfy:
+      - { statistic: current, isLessThan: 1000 } # Fail if the current rate >= 1000.0.
+      - { statistic: current, isNotBetween: [ 1000, 2000 ] } # Fail if the current rate is within [1000, 2000].
+----
+
+Kotlin::
++
 [source,kotlin]
 ----
 stepSpecification.rate(name = "event-rate") { ctx, input ->
@@ -306,6 +498,7 @@ stepSpecification.rate(name = "event-rate") { ctx, input ->
      current.isNotBetween(1000.0, 2000.0) // Fail if the current rate is within [1000, 2000].
 }
 ----
+======
 
 === Throughput Meter
 
@@ -315,6 +508,23 @@ It focuses on quantity over time (for example, bytes per second) and is commonly
 
 === Example
 
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- throughput:
+    name: payload-throughput
+    value: input.bytes
+    shouldSatisfy:
+      - { statistic: mean, isGreaterThanOrEqual: 300000 } # Fail if mean < 300KB/s.
+      - { statistic: current, isLessThan: 1000000 } # Fail if current > 1MB/s.
+      - { statistic: percentile(90), isGreaterThan: 500000 } # Fail if p90 <= 500KB/s.
+----
+
+Kotlin::
++
 [source,kotlin]
 ----
 stepSpecification.throughput(name = "payload-throughput") { ctx, input ->
@@ -325,6 +535,7 @@ stepSpecification.throughput(name = "payload-throughput") { ctx, input ->
     percentile(90).isGreaterThan(500_000.0) // Fail if p90 <= 500KB/s.
 }
 ----
+======
 
 == Timer Meter
 
@@ -333,13 +544,44 @@ The Timer meter measures the *duration of operations*.
 It is used to evaluate latency, performance characteristics, and time-based thresholds such as service-level objectives (SLOs).
 
 Unlike meters that operate on numeric values, the Timer meter works entirely in a *time domain*. The meter block returns a `Duration`, not a `Double`, ensuring that time measurements are explicit, type-safe, and consistent.
-[source,kotlin]
+
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+value: <expression returning a duration, or a number of milliseconds>
+----
+
+Kotlin::
++
+[source,kotlin,linenumbers]
 ----
 (StepContext<INPUT, INPUT>, INPUT) -> Duration
 ----
+======
 
 === Example
 
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+- timer:
+    name: http-latency
+    value: input.responseTime # A duration, or a number of milliseconds.
+    shouldSatisfy:
+      - { statistic: mean, isLessThanOrEqual: 150ms } # Fail if mean latency > 150ms.
+      - { statistic: max, isGreaterThan: 500ms } # Fail if max <= 500ms.
+      - { statistic: percentile(95), isLessThanOrEqual: 250ms } # Fail if p95 > 250ms.
+----
+
+Kotlin::
++
 [source,kotlin]
 ----
 stepSpecification.timer(name = "http-latency") { ctx, input ->
@@ -350,6 +592,7 @@ stepSpecification.timer(name = "http-latency") { ctx, input ->
     percentile(95).isLessThanOrEqual(java.time.Duration.ofMillis(250)) // Fail if p95 > 250ms.
 }
 ----
+======
 
 == Distribution Summary Meter
 
@@ -361,16 +604,35 @@ In addition to percentiles, it typically exposes count, total, mean, and max val
 
 === Example
 
+[tabs]
+======
+
+YAML / JSON::
++
+[source,yaml]
+----
+- summary:
+    name: payload-size
+    value: input.bytesSize
+    shouldSatisfy:
+      - { statistic: mean, isLessThanOrEqual: 512000 } # Fail if mean > 512KB.
+      - { statistic: max, isBetween: [ 1024000, 2048000 ] } # Fail if max not in [1MB, 2MB].
+      - { statistic: percentile(90), isLessThanOrEqual: 1048576 } # Fail if p90 > 1 MB.
+----
+
+Kotlin::
++
 [source,kotlin]
 ----
-stepSpecification.distributionSummary(name = "payload-size") { ctx, input ->
+stepSpecification.summary(name = "payload-size") { ctx, input ->
     input.bytesSize.toDouble()
 }.shouldSatisfy {
-    mean.isLessThanOrEqualTo(512_000.0) // Fail if mean > 512KB.
+    mean.isLessThanOrEqual(512_000.0) // Fail if mean > 512KB.
     max.isBetween(1_024_000.0, 2_048_000.0) // Fail if max not in [1MB, 2MB].
     percentile(90).isLessThanOrEqual(1_048_576.0) // Fail if p90 > 1 MB.
 }
 ----
+======
 
 == Usage Guidelines
 
