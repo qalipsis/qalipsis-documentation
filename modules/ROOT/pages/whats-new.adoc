@@ -23,19 +23,24 @@ All the public versions of QALIPSIS OSS are available on the https://mvnreposito
 
 This version is about performance: a single factory generates more load with the same machine.
 
-- **Steady throughput with hundreds of thousands of minions** — the campaign threads are event loops that take over the work of
+- **Steady throughput with thousands of minions** — the campaign threads are event loops that take over the work of
   busy ones, minions no longer wait for a timer between iterations, and a step execution allocates much less memory.
-- **Lock-free timers** — percentiles are recorded without any lock (two significant digits, nearest rank).
+  You need fewer factories for the same load, and the load stays as configured when the count of minions grows.
+- **Lock-free timers** — percentiles are recorded without any lock (two significant digits, nearest rank). The minions
+  of a step no longer wait for each other to record their durations, so the measurement no longer slows down the load.
 - **HTTP plugin uses all the processors** — one I/O thread per processor instead of a single one, and the `WARMUP` and
-  `ON_DEMAND` strategies scale with the minions. New in `connect { }`: `connectTimeout`, `responseTimeout`,
-  `ioThreadCount`.
-- **Reliable Netty connections** — closed after a read timeout, no more leaks on failing pool connections.
+  `ON_DEMAND` strategies scale with the minions. A single step can now saturate the machine instead of one core. New in
+  `connect { }`: `connectTimeout`, `responseTimeout`, `ioThreadCount`, to adapt the client to slow or remote services.
+- **Reliable Netty connections** — closed after a read timeout, no more leaks on failing pool connections. A late
+  response can no longer be counted for the next request, and long campaigns no longer run out of sockets or memory.
 - **Meters combined across factories** — with several factories, `shouldSatisfy`, the report and the time series use
-  the values of the whole campaign.
+  the values of the whole campaign. Thresholds are checked against the real total load, not against the share of one
+  factory.
   See xref:up-and-running/advanced-deployment-modes/cluster.adoc#_meters_of_a_campaign_running_on_several_factories[Meters of a campaign running on several factories].
-- **`verifyIncreasing` and `verifyDecreasing`** — new steps to verify the evolution of a value per key, with a percentile tolerance.
-  See xref:develop-scenarios/steps.adoc[the steps].
-- **SQL plugin over TLS.**
+- **`verifyIncreasing` and `verifyDecreasing`** — new steps to verify the evolution of a value per key, with a
+  percentile tolerance. They detect lost updates or out-of-order processing under load, without failing on the few
+  transitions that eventual consistency allows. See xref:develop-scenarios/steps.adoc[the steps].
+- **SQL plugin over TLS** — test databases that only accept encrypted connections, as in production.
 
 ==== Fixes
 
@@ -93,6 +98,38 @@ This version is about performance: a single factory generates more load with the
 
 QALIPSIS OSS 0.18.6; plugins: Elasticsearch 0.18.5, Graphite 0.18.5, HTTP 0.18.4, InfluxDB 0.18.5, Kafka 0.18.5,
 Netty 0.18.3, R2DBC Jasync 0.18.3, SQL 0.18.3, TimescaleDB 0.18.6.
+
+=== v0.18.g — 2026-11-19
+
+==== Highlights
+
+- **Plugins under the Apache 2.0 licence** — the plugins, the user BOM and the API are now under the Apache License 2.0.
+  Your scenarios and your own plugins can use them in any project, commercial or not, without the obligations of the
+  AGPL.
+- **Stronger isolation between tenants** — a factory can no longer register under another tenant nor take over the
+  identity of another node, its messages are dropped when they do not match its tenant, and only expected record types
+  are deserialized. On a shared installation, a tenant can neither see nor alter the campaigns and results of another
+  one.
+- **Private reports and data series stay private** — a report is rendered only for its creator or the users it is
+  shared with, and reports and aggregations only use the data series the user can read, plus those of the default
+  tenant. What you keep private is no longer visible to the other users of your tenant.
+- **HTTP plugin: connections ready before the first request** — the pooled connections are opened when the step
+  starts. The first requests of a campaign no longer include the time to connect, so the measurements reflect the
+  service from the start.
+
+==== Fixes
+
+- The `innerJoin`, `zip` and `zipLast` steps blocked the second campaign of a scenario.
+- The meter publishers of a previous campaign were still used in the next campaigns.
+- The gauge step accumulated the recorded values, so a gate on a gauge behaved like a gate on a counter.
+- The percentiles of the timers could not be selected for data series and were not handled as durations.
+- The names, fields and tags of the meters and events could not be retrieved.
+
+==== Versions
+
+QALIPSIS OSS 0.18.5; plugins: Cassandra 0.18.2, Elasticsearch 0.18.4, Graphite 0.18.4, HTTP 0.18.3, InfluxDB 0.18.4,
+Jackson 0.18.2, Jakarta EE Messaging 0.18.2, JMS 0.18.2, Kafka 0.18.4, Mail 0.18.4, MongoDB 0.18.2, Netty 0.18.2,
+R2DBC Jasync 0.18.2, RabbitMQ 0.18.2, Redis Lettuce 0.18.2, Slack 0.18.4, SQL 0.18.2, TimescaleDB 0.18.5.
 
 === v0.18.f — 2026-10-08
 
