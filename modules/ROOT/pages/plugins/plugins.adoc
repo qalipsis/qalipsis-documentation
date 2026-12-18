@@ -110,7 +110,7 @@ a| Enables or disables QALIPSIS monitoring of meters for the step. +
 *Applicable Steps:* Poll, Save, Search +
 *Optional/Required:* Optional +
 *Data Type:* Boolean +
-*Default Value:* false +
+*Default Value:* true +
 
 .Example
 [source,kotlin] 
@@ -125,7 +125,7 @@ a| Enables or disables QALIPSIS monitoring of events for the step. +
 *Applicable Steps:* Poll, Save, Search +
 *Optional/Required:* Optional +
 *Data Type:* Boolean +
-*Default Value:* false +
+*Default Value:* true +
 
 .Example
 [source,kotlin] 
