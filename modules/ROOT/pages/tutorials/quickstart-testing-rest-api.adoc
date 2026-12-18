@@ -27,11 +27,13 @@ This guide will take you through the following steps for testing a simple HTTP s
 . Create a Java archive of your project so that you can transport it as needed and run it anywhere.
 . <<Enable event logging>> to allow you to view errors in the report.
 
+The scenario can be written in YAML or in Kotlin: select your format in the tabs of the examples. See xref:get-started/yaml-or-kotlin.adoc[] to choose.
+
 == Start an HTTP server and a docker environment
 
 . Create a file named `docker-compose.yml` in your working directory with the following content:
 +
-[source,kotlin,linenumbers]
+[source,yaml]
 ----
 version: '3.5'
 services:
@@ -78,11 +80,28 @@ dependencies{
 . Rename the docker images in the docker {} area as appropriate for your project.
 
 == Configure a scenario
-=== Edit the downloaded scenario skeleton
+=== Edit the scenario skeleton
 . Open the downloaded project archive in your IDE.
-. Edit the file that you renamed above.
+. Edit the file that you renamed above or, for a scenario in YAML, create the file `src/main/resources/scenarios/quickstart.yaml`. The files of this folder are packaged with the project and loaded automatically.
 
 The scenario skeleton should be displayed:
+
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+qalipsis: 1
+scenario:
+  name: quickstart
+  minionsCount: 1
+load:
+  - pipe:
+----
+
+Kotlin::
++
 [source,kotlin,linenumbers]
 ----
 package quickstart
@@ -99,9 +118,27 @@ class Quickstart{
     }
 }
 ----
+======
+
 === Configure the scenario basics
 Configure the scenario to inject 10,000 minions at a rate of 100 minions every 500 ms.
-[source,kotlin,linenumbers ]
+
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+scenario:
+  name: quickstart
+  minionsCount: 10000
+  profile:
+    regular: { periodMs: 500, minionsCountProLaunch: 100 }
+----
+
+Kotlin::
++
+[source,kotlin,linenumbers]
 ----
         scenario {
             minionsCount = 10000
@@ -111,13 +148,44 @@ Configure the scenario to inject 10,000 minions at a rate of 100 minions every 5
         }
         .start()
 ----
+======
 === Add steps to the scenario
 Add and configure steps within the scenario that will send an HTTP request to the server and verify that the server's response is as expected.
+
+In YAML, the steps are the items of the list `load`, in the order of their execution. The HTTP steps are provided by the xref:plugins/netty.adoc[Netty plugin], with the type `netty.http`.
 
 ==== Send an HTTP request
 
 Add an `http` step to the scenario that will send a POST request to the server.
 
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+load:
+  - netty.http: # <1>
+      name: quickstart-http-post # <2>
+      connect: # <3>
+        url: http://localhost:18080
+        version: HTTP_1_1
+      request: # <4>
+        method: POST
+        uri: /echo
+        body: Hello World!
+        contentType: text/plain
+----
+<1> Adds an `http` step of the `netty` namespace at the beginning of the chain under load.
+<2> Gives the `http` step a name.
+<3> Configures the HTTP connection to the server.
+<4> Configures the HTTP request (HTTP method, path and body) that will be sent to the server.
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
         .start()  <1>
@@ -146,6 +214,8 @@ Add an `http` step to the scenario that will send a POST request to the server.
 <5> Configures the HTTP connection to the server.
 <6> Configures the HTTP request (HTTP method, path and body) that will be sent to the server.
 <7> Enables reporting of errors for the `http` step.
+--
+======
 
 ==== Execute the scenario
 Execute the scenario using Gradle: `./gradlew run`. This allows you to observe requests logged by the HTTP server. However, it does not verify that the server is returning what you expect.
@@ -154,6 +224,32 @@ Execute the scenario using Gradle: `./gradlew run`. This allows you to observe r
 
 ==== Verify the server's response
 To verify that the server is returning what you expect, add a `verify` step to the scenario, just after the `http` step.
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+load:
+  - netty.http: # <1>
+      # ...
+  - verify:
+      name: verify-post
+      that: >- # <2>
+        input.response.statusCode == 200
+        && input.response.body.contains('Hello World!')
+        && input.response.body.contains('POST')
+        && input.meters.timeToFirstByte <= duration('1s')
+        && input.meters.timeToLastByte <= duration('2s')
+----
+<1> Place holder for the http step (`quickstart-http-post`) configuration parameters.
+<2> Verifies that the HTTP status of the response is `OK` (200), that the body of the response contains the string ("Hello World!") sent in the request, and the durations of the response.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers ]
 ----
         .start()
@@ -183,6 +279,8 @@ To verify that the server is returning what you expect, add a `verify` step to t
 <1> Place holder for the http step (`quickstart-http-post`) configuration parameters.
 <2> Verifies that the HTTP status of the response is `OK`; the step uses `io.netty.handler.codec.http.HttpResponseStatus` for the verification.
 <3> Verifies that the body of the response contains the string  ("Hello World!") sent in the request.
+--
+======
 
 At this point, if you execute the updated scenario, a log file will display showing the status of each response and confirmation that that server is posting the "Hello World!" string.
 
@@ -197,6 +295,35 @@ The same minions that passed through  the first `http` step  will pass through  
 
 . Adding a second `verify` step to assert that the response from the server is as expected.
 
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - verify:
+      name: verify-post
+      # ...
+  - netty.httpWith: # <1>
+      step: quickstart-http-post # <2>
+      request: { method: PATCH, uri: /echo, body: Hello World!, contentType: text/plain }
+  - verify:
+      name: verify-patch
+      that: >- # <3>
+        input.response.statusCode == 200
+        && input.response.body.contains('Hello World!')
+        && input.meters.timeToFirstByte <= duration('100ms')
+        && input.meters.timeToLastByte <= duration('200ms')
+----
+<1> Adds an `httpWith` step of the `netty` namespace.
+<2> Specifies the previous `http` step whose connection is reused ("quickstart-http-post").
+<3> Verifies the status, the body and the durations of the response.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers ]
 ----
 ...
@@ -238,6 +365,8 @@ The same minions that passed through  the first `http` step  will pass through  
 Note that there is no need to specify parameters for the`httpWith` connection since it reuses the parameters from the previous `http` connection.
 <3> Verifies that the HTTP status of the response is `OK`; the step uses `io.netty.handler.codec.http.HttpResponseStatus` for the verification.
 <4> Verifies that the body of the response contains the string  ("Hello World!") sent in the request.
+--
+======
 
 === Execute the scenario
 Execute your updated scenario as a Gradle project.
@@ -288,9 +417,20 @@ A JAR archive ending with `-qalipsis.jar` is created in the folder `build/libs`.
 This archive contains all dependencies and is self-sufficient to execute your scenario on any machine with a Java Runtime Environment installed.
 
 To execute your scenario:
+
 . Open a terminal and navigate to the folder where the JAR archive is stored.
 . Move the JAR  archive out of the `build` folder; this will avoid accidental deletion of the archive.
 . Execute the command `java -jar quickstart-<your-version>-qalipsis.jar`.
+
+A scenario in YAML or JSON can also be changed and executed without assembling the project again: pass its file at start-up with the option `-f`, and verify it beforehand with the option `--validate`:
+
+[source,shell]
+----
+java -jar quickstart-<your-version>-qalipsis.jar -f quickstart.yaml --scenario-file-only --validate
+java -jar quickstart-<your-version>-qalipsis.jar --autostart -f quickstart.yaml --scenario-file-only
+----
+
+See xref:develop-scenarios/declarative-scenarios.adoc[Declarative scenarios] and xref:up-and-running/execute-qalipsis.adoc#_scenario_files_standalone_and_factory_only[Scenario files] for more details.
 
 === Enable event logging 
 In the current directory, create a folder called `config`.

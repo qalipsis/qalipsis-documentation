@@ -1,7 +1,9 @@
 = RabbitMQ plugin [.badge.oss]## ##[.badge.commercial]## ##[.badge.cloud]## ##
+:page-toclevels: 3
 
 == Overview
-The RabbitMQ plugin connects QALIPSIS to the https://www.rabbitmq.com/[RabbitMQ] broker.
+
+The RabbitMQ plugin connects QALIPSIS to the https://www.rabbitmq.com/[RabbitMQ] broker, to consume and publish messages.
 
 Technology addressed::
 RabbitMQ: https://www.rabbitmq.com/[]
@@ -12,16 +14,27 @@ Dependency::
 Namespace in scenario::
 `rabbitmq()`
 
+Steps in YAML and JSON::
+`rabbitmq.consume`, `rabbitmq.produce`, defaults `rabbitmq`.
+
 Client library::
-RabbitMQ: refer to https://www.rabbitmq.com/[rabbitMQ]
+RabbitMQ: refer to https://www.rabbitmq.com/[RabbitMQ].
+
+An example scenario that uses a combination of the RabbitMQ `consume` and `produce` steps is provided on https://github.com/qalipsis/qalipsis-examples/tree/master/rabbitmq[GitHub].
+
+Each step below is described with its configuration, its output and its examples, in YAML or JSON and in Kotlin side by side. In a xref:develop-scenarios/declarative-scenarios.adoc[declarative scenario], the options are written as properties, whose values can be xref:develop-scenarios/declarative-scenarios.adoc#_expressions[expressions]. Select your format once in any example, and it applies to all of them.
+
+The defaults of the plugin are written once in the scenario and apply to the following steps, which can still override them. They are described in <<_rabbitmq_defaults>>.
 
 == Supported steps
-=== Consume step
-The `consume` step within the RabbitMQ plugin consumes data from queues of the RabbitMQ broker and forwards it to the next step.
 
-This step is commonly used with `join` to assert data or inject data into a workflow.
+=== RabbitMQ steps
 
-This step supports concurrent consumers through the `concurrency()` property. When `concurrency` is greater than 1, record order is no longer guaranteed.
+The RabbitMQ steps exchange messages with a RabbitMQ broker: `consume` consumes the messages of a queue, and `produce` publishes messages to exchanges.
+
+==== Consume step
+
+The `consume` step consumes the messages of a queue of the RabbitMQ broker and forwards them to the next step, one by one.
 
 To learn more, visit the https://www.rabbitmq.com/#getstarted[RabbitMQ] website.
 
@@ -29,300 +42,814 @@ Ancestor::
 Scenario
 
 Functionality::
-The `consume` step starts a polling loop for consumption of the configured queue.  As new records arrive, the `consume` step polls them and sends them to the next step.
+* The `consume` step starts a consumption loop on the configured queue. As new messages arrive, the step acknowledges them and sends them to the next step.
+* The step supports concurrent consumers with `concurrency`. When `concurrency` is greater than 1, the order of the messages forwarded to the next step is no longer guaranteed.
+* The step is generally used with `join`, to assert data or inject data into a workflow.
 
-Example::
-[source,kotlin,linenumbers]
-----
-//Preceded by scenario configuration and a workflow entry point such as `start()`.
- .rabbitmq() <1>
-  .consume {
-    name = "consume-battery-state" <2>
-    connection {
-      host = "localhost"
-      port = 5672
-      username = "Celia45"
-      password = "Columbus1963"
-    }
-    queue("battery_state") <3>
-    prefetchCount(10)
-    concurrency(1)
-  }
-  .deserialize(io.qalipsis.api.messaging.deserializer.MessageStringDeserializer::class) <4>
-----
-<1> Enter into the RabbitMQ namespace.
-<2> Set a unique step name for reporting and troubleshooting.
-<3> Select the RabbitMQ queue to consume.
-<4> Deserialize message bodies as strings using a built-in deserializer.
+[[_rabbitmq_consume_configuration]]
+===== Configuration
 
-Tip::
-Use the `consume` step with `join` to assert data or inject data into a workflow.
+The options of the connection are set in `connection`, which is optional in Kotlin as in YAML and JSON: the <<_rabbitmq_defaults,RabbitMQ defaults>> are applied first, then `connection` overrides only the options it sets. Without defaults nor `connection`, the step connects to `localhost:5672` as the user `guest`.
 
-Reference documentation::
-* Learn more about `prefetchCount` in the https://www.rabbitmq.com/consumer-prefetch.html[RabbitMQ Prefetch] documentation.
-* For `consume` configuration details, see the https://www.rabbitmq.com/documentation.html[RabbitMQ documentation].
-
-//-
-=== Produce step
-The `produce` step in the RabbitMQ plugin sends messages to the RabbitMQ broker; the results are then forwarded to the next step.
-
-Ancestor::
-Scenario
-
-Functionality::
-The `produce` step's input and step context are used to generate records that are sent to the broker; results are then forwarded to the next step(s).
-
-Example::
-[source,kotlin,linenumbers]
-----
-//Preceded by scenario configuration and a workflow entry point such as `start()`.
-  .rabbitmq() <1>
-  .produce { <2>
-    connection { <3>
-      host = "localhost"
-      port = 5672
-      username = "qalipsis"
-      password = "qalipsis"
-    }
-    concurrency(1)
-    records { stepContext, input -> <4>
-      listOf(
-        RabbitMqProducerRecord(
-          exchange = "battery_state",
-          routingKey = "battery_state",
-          props = null,
-          value = input.toString().toByteArray() <5>
-        )
-      )
-    }
-  }
-----
-<1> Enter into the RabbitMQ namespace to access the `produce` step.
-<2> Configure the `produce` step.
-<3> Configure the connection to the RabbitMQ broker.
-<4> Build the list of records to publish.
-<5> Convert the string payload to a `ByteArray`, which is the required type for `RabbitMqProducerRecord.value`.
-
-Reference documentation::
-* For more information about RabbitMQ connection configuration, see https://www.rabbitmq.com/api-guide.html#connecting[Connecting to RabbitMQ].
-* For more information on configuring the `produce` step, refer to the https://www.rabbitmq.com/documentation.html[RabbitMQ] documentation.
-
-== Configuration
-
-=== DSL parameters
-
-Available parameters are described in the table below.
-[cols="1,4" options="header"]
+[cols="1", options="header"]
 |===
-| *Parameter*
-| *Description*
+| Option
 
-| `connection`
-a| Configures the connection to the RabbitMQ broker. +
-*Applicable Steps:* Consume, Produce +
-*Optional/Required:* Required +
-*Data Type:* Lambda within which configuration parameters are defined. +
-*Default Value:* N/A +
+a| *Host*: Host name or IP address of the broker. +
+*Optional*, defaults to `localhost`.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  host: rabbitmq.acme.com
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
 connection {
-  host = "localhost"
-  port = 5672
-  username = "Celia45"
-  password = "Columbus1963"
-  virtualHost = "/"
-  clientProperties = emptyMap()
+    host = "rabbitmq.acme.com"
 }
 ----
+--
+======
 
-| `connection.host`
-a| Hostname or IP address of the RabbitMQ broker. +
-*Applicable Steps:* Consume, Produce +
-*Optional/Required:* Optional +
-*Data Type:* `String` +
-*Default Value:* `"localhost"` +
+a| *Port*: Port of the broker, at least 1. The broker usually listens on `5671` for TLS connections. +
+*Optional*, defaults to `5672`.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  port: 5672
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
 connection {
-  host = "localhost"
+    port = 5672
 }
 ----
+--
+======
 
-| `connection.port`
-a| TCP port the RabbitMQ broker listens on. Use `5671` for TLS connections. +
-*Applicable Steps:* Consume, Produce +
-*Optional/Required:* Optional +
-*Data Type:* `Int` +
-*Default Value:* `5672` +
+a| *Username*: Name of the user authenticating with the broker. +
+*Optional*, defaults to `guest`.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  username: qalipsis
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
 connection {
-  port = 5672
+    username = "qalipsis"
 }
 ----
+--
+======
 
-| `connection.username`
-a| Username used to authenticate with the broker. +
-*Applicable Steps:* Consume, Produce +
-*Optional/Required:* Optional +
-*Data Type:* `String` +
-*Default Value:* `"guest"` +
+a| *Password*: Password of the user. +
+*Optional*, defaults to `guest`.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  password: "{{ config('rabbitmq.password') }}"
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
 connection {
-  username = "qalipsis"
+    password = "qalipsis"
 }
 ----
+--
+======
 
-| `connection.password`
-a| Password used to authenticate with the broker. +
-*Applicable Steps:* Consume, Produce +
-*Optional/Required:* Optional +
-*Data Type:* `String` +
-*Default Value:* `"guest"` +
+a| *Virtual host*: Virtual host of the broker, which scopes the exchanges, queues and bindings. It allows multiple isolated environments on a single broker. +
+*Optional*, defaults to `/`.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  virtualHost: /
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
 connection {
-  password = "qalipsis"
+    virtualHost = "/"
 }
 ----
+--
+======
 
-| `connection.virtualHost`
-a| RabbitMQ virtual host that scopes exchanges, queues, and bindings. Allows multiple isolated environments on a single broker instance. +
-*Applicable Steps:* Consume, Produce +
-*Optional/Required:* Optional +
-*Data Type:* `String` +
-*Default Value:* `"/"` +
+a| *Client properties*: Properties sent to the broker when connecting, for example a name of the connection visible in the management UI of RabbitMQ. In YAML and JSON, the values are texts. The client properties of the step replace the ones of the defaults as a whole. +
+*Optional*, defaults to none.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  clientProperties: { connection_name: my-consumer }
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
 connection {
-  virtualHost = "/"
+    clientProperties = mapOf("connection_name" to "my-consumer")
 }
 ----
+--
+======
 
-| `connection.clientProperties`
-a| Additional client properties sent to the broker during the AMQP handshake, for example a human-readable connection name visible in the RabbitMQ management UI. +
-*Applicable Steps:* Consume, Produce +
-*Optional/Required:* Optional +
-*Data Type:* `Map<String, Any>` +
-*Default Value:* `emptyMap()` +
+a| *Queue*: Name of the queue to consume. +
+*Required*.
 
-.Example
-[source,kotlin]
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
 ----
-connection {
-  clientProperties = mapOf("connection.name" to "my-consumer")
-}
+queue: battery_state
 ----
+--
 
-| `concurrency`
-a| Defines the number of concurrent channels for consuming or producing messages. +
-*Applicable Steps:* Consume, Produce +
-*Optional/Required:* Optional +
-*Data Type:* `Int` +
-*Default Value:* `1` +
-
-.Example
-[source,kotlin]
-----
-concurrency(2)
-----
-
-| `records`
-a| Configures the factory that generates the list of records to produce for each minion execution. +
-*Applicable Step:* Produce +
-*Optional/Required:* Required +
-*Data Type:* Lambda that takes the step context and input and returns `List<RabbitMqProducerRecord>` +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
-----
-records { stepContext, input ->
-  listOf(
-    RabbitMqProducerRecord(
-      exchange = "battery_state",
-      routingKey = "battery_state",
-      props = null,
-      value = objectMapper.writeValueAsBytes(input)
-    )
-  )
-}
-----
-
-| `queue`
-a| Defines the name of the queue to consume. +
-*Applicable Step:* Consume +
-*Optional/Required:* Required +
-*Data Type:* `String` +
-*Default Value:* N/A +
-
-.Example
+Kotlin::
++
+--
 [source,kotlin]
 ----
 queue("battery_state")
 ----
+--
+======
 
-| `prefetchCount`
-a| Sets the prefetch count for the consumer, which limits the number of unacknowledged messages that can be delivered to the consumer at a time. +
-*Applicable Step:* Consume +
-*Optional/Required:* Optional +
-*Data Type:* `Int` +
-*Default Value:* `10` +
+a| *Prefetch count*: Number of messages that the broker sends to a consumer before receiving their acknowledgement, at least 0. Learn more in the https://www.rabbitmq.com/consumer-prefetch.html[RabbitMQ prefetch] documentation. +
+*Optional*, defaults to 10.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+prefetchCount: 50
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
-prefetchCount(10)
+prefetchCount(50)
 ----
+--
+======
 
-| `singletonConfiguration`
-a| Configures how polled results are delivered to scenario minions. +
-*Applicable Step:* Consume +
-*Optional/Required:* Optional +
-*Data Type:* `SingletonConfiguration`, configured via `unicast(bufferSize: Int, idleTimeout: Duration)` +
-*Default Value:* `SingletonType.UNICAST` +
+a| *Concurrency*: Number of channels consuming the queue concurrently, at least 1. +
+*Optional*, defaults to 1.
 
-.Example (Consume)
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+concurrency: 2
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+concurrency(2)
+----
+--
+======
+
+a| *Deserialization*: Conversion of the body of the messages. +
+In YAML and JSON, an alias: `string` (UTF-8 text), `bytes` (unchanged), `json` (maps, lists and values) or `jsonNode` (Jackson tree). +
+In Kotlin, with `deserialize` after the configuration block: an instance of `MessageDeserializer`, its class or its qualified name. +
+*Optional*, defaults to a UTF-8 text.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+deserialize: json
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.rabbitmq().consume { ... }
+.deserialize(MessageJsonDeserializer(Battery::class))
+----
+--
+======
+
+a| *Distribution of the records*: The messages are distributed to the minions in unicast: each message is sent to a single minion. `bufferSize` is the size of the buffer keeping the messages until the minions read them, `idleTimeout` the time to idle of a subscription. Refer to xref:plugins/plugins.adoc#singletonconfiguration-parameters[Singleton configuration parameters] for details. In YAML and JSON, this option is not available yet. +
+*Optional*, defaults to an unlimited buffer and no idle timeout.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
 unicast(bufferSize = 100, idleTimeout = Duration.ofSeconds(10))
 ----
+--
+======
 
-Refer to xref:plugins/plugins.adoc#singletonconfiguration-parameters[SingletonConfiguration parameters] for details, strategies, and usage examples.
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, defaults to the monitoring of the <<_rabbitmq_defaults,defaults>>, or events and meters enabled.
 
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
 |===
 
-=== Shared defaults for RabbitMQ steps
-You can define defaults once in the scenario section or just after, and let all following RabbitMQ steps inherit them.
+===== Output
 
+The step forwards one record for each message, with the deserialized body under `value`, the `exchangeName` and the `routingKey` of the message, the `offset` counted by the step, the `consumedTimestamp` and the AMQP `properties` of the message.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - rabbitmq.consume: # <1>
+      name: consume-battery-state # <2>
+      connection:
+        host: localhost
+        port: 5672
+        username: Celia45
+        password: Columbus1963
+      queue: battery_state # <3>
+      prefetchCount: 10
+      concurrency: 1
+      deserialize: string # <4>
+  - verify: input.routingKey == 'battery_state' # <5>
+----
+<1> Configures the consume step of the RabbitMQ plugin.
+<2> Sets a unique step name for reporting and troubleshooting.
+<3> Selects the RabbitMQ queue to consume.
+<4> Deserializes the bodies of the messages as texts.
+<5> Reads the message from `input`.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.rabbitmq() <1>
+.consume {
+    name = "consume-battery-state" <2>
+    connection {
+        host = "localhost"
+        port = 5672
+        username = "Celia45"
+        password = "Columbus1963"
+    }
+    queue("battery_state") <3>
+    prefetchCount(10)
+    concurrency(1)
+}
+.deserialize(MessageStringDeserializer::class) <4>
+.map { it.value } <5>
+----
+<1> Enters the RabbitMQ namespace.
+<2> Sets a unique step name for reporting and troubleshooting.
+<3> Selects the RabbitMQ queue to consume.
+<4> Deserializes the bodies of the messages as texts, with a built-in deserializer of the package `io.qalipsis.api.messaging.deserializer`.
+<5> Reads the deserialized body from `value`.
+--
+======
+
+Tip::
+Use the `consume` step with `join` to assert data or inject data into a workflow.
+
+Reference Documentation::
+* Learn more about `prefetchCount` in the https://www.rabbitmq.com/consumer-prefetch.html[RabbitMQ prefetch] documentation.
+* For the configuration of the consumers, see the https://www.rabbitmq.com/documentation.html[RabbitMQ documentation].
+
+==== Produce step
+
+The `produce` step publishes messages to the RabbitMQ broker, and forwards its input with the published messages to the next step.
+
+Ancestor::
+Step
+
+Functionality::
+The input of the step and the step context are used to create the messages to publish. The step then forwards the input and the published messages to the next step.
+
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection to the broker, with the same options as the <<_rabbitmq_consume_configuration,consume step>>: host, port, username, password, virtual host and client properties. The <<_rabbitmq_defaults,defaults>> are applied first, then `connection` overrides only the options it sets. +
+*Optional*, defaults to `localhost:5672` with the user `guest`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  host: localhost
+  port: 5672
+  username: qalipsis
+  password: qalipsis
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    host = "localhost"
+    port = 5672
+    username = "qalipsis"
+    password = "qalipsis"
+}
+----
+--
+======
+
+a| *Records*: Messages to publish for each input. +
+In YAML and JSON, each record has the properties `exchange` (required), `routingKey` (defaults to an empty key), `value` (required) and `properties`, all templates that can use the variables `input` and `context`. The `value` is the body of the message: a text is sent in UTF-8, bytes unchanged, and any other value as JSON. The `properties` are the AMQP properties of the message, defaults to none: `contentType`, `contentEncoding`, `headers` (as an object), `deliveryMode` (1 for non-persistent, 2 for persistent), `priority` (from 0 to 9), `correlationId`, `replyTo`, `expiration` (in milliseconds), `messageId`, `type`, `userId` and `appId`. +
+In Kotlin, a function receiving the step context and the input, and returning a list of `RabbitMqProducerRecord`, with `exchange`, `routingKey`, `props` (`AMQP.BasicProperties` or `null`) and `value` (a `ByteArray`). +
+*Required* in YAML and JSON, as `records` or with `forEach`. In Kotlin, without `records`, the step publishes no message.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+records:
+  - exchange: battery_state
+    routingKey: battery_state
+    value: "{{ input }}"
+    properties: { contentType: application/json, deliveryMode: 2 }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+records { stepContext, input ->
+    listOf(
+        RabbitMqProducerRecord(
+            exchange = "battery_state",
+            routingKey = "battery_state",
+            props = AMQP.BasicProperties.Builder()
+                .contentType("application/json")
+                .deliveryMode(2)
+                .build(),
+            value = objectMapper.writeValueAsBytes(input)
+        )
+    )
+}
+----
+--
+======
+
+a| *Records for each item*: Creates a record for each item of a list, instead of `records`. In YAML and JSON, `forEach` is an expression returning a list, `as` the name of the variable containing the item, which defaults to `item`, and `record` the record created for each item, with the same properties as the items of `records`. In Kotlin, `records` builds the list from the items. +
+*Optional*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+forEach: input.orders
+as: order
+record:
+  exchange: orders
+  routingKey: "{{ order.country }}"
+  value: "{{ order }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+records { _, input ->
+    (input as Orders).orders.map { order ->
+        RabbitMqProducerRecord(
+            exchange = "orders",
+            routingKey = order.country,
+            props = null,
+            value = objectMapper.writeValueAsBytes(order)
+        )
+    }
+}
+----
+--
+======
+
+a| *Concurrency*: Number of channels publishing the messages concurrently, at least 1. +
+*Optional*, defaults to 1.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+concurrency: 2
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+concurrency(2)
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, defaults to the monitoring of the <<_rabbitmq_defaults,defaults>>, or events and meters enabled.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+The step forwards its input under `input` and the published messages under `records`, each with `exchange`, `routingKey`, `props` and `value`, the body as bytes.
+
+===== Examples
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - rabbitmq.produce: # <1>
+      connection: # <2>
+        host: localhost
+        port: 5672
+        username: qalipsis
+        password: qalipsis
+      concurrency: 1
+      records: # <3>
+        - exchange: battery_state
+          routingKey: battery_state
+          value: "{{ input }}" # <4>
+----
+<1> Configures the `produce` step of the RabbitMQ plugin.
+<2> Configures the connection to the RabbitMQ broker.
+<3> Builds the list of messages to publish.
+<4> A text is sent in UTF-8, bytes unchanged, and any other value as JSON.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.rabbitmq() <1>
+.produce {
+    connection { <2>
+        host = "localhost"
+        port = 5672
+        username = "qalipsis"
+        password = "qalipsis"
+    }
+    concurrency(1)
+    records { stepContext, input -> <3>
+        listOf(
+            RabbitMqProducerRecord(
+                exchange = "battery_state",
+                routingKey = "battery_state",
+                props = null,
+                value = input.toString().toByteArray() <4>
+            )
+        )
+    }
+}
+----
+<1> Enters the RabbitMQ namespace to access the `produce` step.
+<2> Configures the connection to the RabbitMQ broker.
+<3> Builds the list of messages to publish.
+<4> Converts the payload to a `ByteArray`, which is the required type of `RabbitMqProducerRecord.value`.
+--
+======
+
+A message for each item of a list:
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - rabbitmq.produce:
+      forEach: input.orders # <1>
+      as: order
+      record:
+        exchange: orders
+        routingKey: "{{ order.country }}"
+        value: "{{ order }}" # <2>
+        properties: { contentType: application/json, headers: { minion: "{{ context.minionId }}" } }
+----
+<1> Creates a message for each order of the input.
+<2> Sends the order in JSON.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.rabbitmq()
+.produce {
+    records { stepContext, input ->
+        (input as Orders).orders.map { order -> <1>
+            RabbitMqProducerRecord(
+                exchange = "orders",
+                routingKey = order.country,
+                props = AMQP.BasicProperties.Builder()
+                    .contentType("application/json")
+                    .headers(mapOf("minion" to stepContext.minionId))
+                    .build(),
+                value = objectMapper.writeValueAsBytes(order) <2>
+            )
+        }
+    }
+}
+----
+<1> Creates a message for each order of the input.
+<2> Sends the order in JSON, with an `ObjectMapper` of your choice.
+--
+======
+
+Reference Documentation::
+* For more information about the connection to RabbitMQ, see https://www.rabbitmq.com/api-guide.html#connecting[Connecting to RabbitMQ].
+* For more information on publishing messages, refer to the https://www.rabbitmq.com/documentation.html[RabbitMQ documentation].
+
+==== RabbitMQ defaults
+
+The defaults apply to the steps `consume` and `produce`. The defaults are applied first, then the options of the step override them: `connection` and `monitoring` of the step only change the options they set. The client properties of the step replace the ones of the defaults as a whole.
+
+In Kotlin, the defaults apply to the RabbitMQ steps declared after them. You can declare them in the configuration of the scenario, or on a step with `.rabbitmq().defaults { ... }`.
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection to the broker, with the same options as the `connection` of the steps: host, port, username, password, virtual host and client properties. +
+*Optional*, defaults to `localhost:5672` with the user `guest`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  host: rabbitmq.acme.com
+  port: 5672
+  username: qalipsis
+  password: qalipsis
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    host = "rabbitmq.acme.com"
+    port = 5672
+    username = "qalipsis"
+    password = "qalipsis"
+}
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the RabbitMQ steps. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring {
+    events = true
+    meters = true
+}
+----
+--
+======
+|===
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+scenario:
+  name: my-scenario
+  defaults:
+    rabbitmq:
+      connection: # <1>
+        host: "{{ config('rabbitmq.host') }}"
+        port: 5672
+        username: qalipsis
+        password: qalipsis
+      monitoring: { events: true, meters: true } # <2>
+load:
+  - rabbitmq.consume:
+      queue: battery_state # <3>
+----
+<1> Connection of all the RabbitMQ steps.
+<2> Monitoring of all the RabbitMQ steps.
+<3> The step relies on the connection of the defaults.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 scenario {
-  rabbitmq().defaults { <1>
-    connection {
-      host = "localhost"
-      port = 5672
-      username = "qalipsis"
-      password = "qalipsis"
+    rabbitmq().defaults {
+        connection { <1>
+            host = "localhost"
+            port = 5672
+            username = "qalipsis"
+            password = "qalipsis"
+        }
+        monitoring { <2>
+            events = true
+            meters = true
+        }
     }
-    monitoring {
-      events = true
-      meters = true
-    }
-  }
 }
+    .start()
+    .rabbitmq()
+    .consume { <3>
+        queue("battery_state")
+    }
 ----
-<1> Defaults are applied to subsequent RabbitMQ steps in the same scenario. Individual steps can still override values.
+<1> Connection of the following RabbitMQ steps.
+<2> Monitoring of the following RabbitMQ steps.
+<3> The step relies on the connection of the defaults.
+--
+======

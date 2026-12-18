@@ -53,6 +53,8 @@ dependencies{
 }
 ----
 . Rename the file `src/main/kotlin/my/bootstrap/MyBootstrapScenario.kt` to better represent your project and customize its content.
++
+To write your scenarios in YAML or JSON instead, save them in the folder `src/main/resources/scenarios`, for example `src/main/resources/scenarios/my-scenario.yaml`, and delete the Kotlin file. See xref:get-started/yaml-or-kotlin.adoc[] to choose the format.
 . Rename the docker images in the `docker {}` area as appropriate for your project.
 
 == Execute your project

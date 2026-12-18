@@ -2,6 +2,8 @@
 
 QALIPSIS relies on the https://docs.micronaut.io/latest/guide/index.html#ioc[Dependency injection framework] from Micronaut and supports the injection of dependencies in the constructors of the scenario declaring classes and methods annotated with `@Scenario`.
 
+NOTE: The dependency injection only applies to the scenarios written in Kotlin. A xref:develop-scenarios/declarative-scenarios.adoc[declarative scenario] in YAML or JSON reads the configuration with the function `config`, as shown in <<_injecting_configuration,the example below>>.
+
 WARNING: Ensure you have the following dependency in the project where your beans or factories are compiled: `kapt("io.qalipsis:qalipsis-api-processors:{revnumber}")`
 
 == Injecting a singleton bean

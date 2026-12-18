@@ -1,7 +1,9 @@
 = JMS plugin [.badge.oss]## ##[.badge.commercial]## ##[.badge.cloud]## ##
+:page-toclevels: 3
 
 == Overview
-The JMS plugin connects QALIPSIS to any messaging platform that implements the JMS standard, such as ActiveMQ, IBM MQ, or RabbitMQ.
+
+The JMS plugin connects QALIPSIS to any messaging platform that implements the https://www.oracle.com/java/technologies/java-message-service.html[JMS] standard with the `javax.jms` API, such as ActiveMQ, IBM MQ, Amazon SQS, or the brokers supporting AMQP 1.0. For the brokers supporting the `jakarta.jms` API, use the xref:plugins/jakarta-ee.adoc[Jakarta EE plugin].
 
 Technology addressed::
 JMS: https://www.oracle.com/java/technologies/java-message-service.html[]
@@ -12,60 +14,438 @@ Dependency::
 Namespace in scenario::
 `jms()`
 
+Steps in YAML and JSON::
+`jms.consume`, `jms.produce`, defaults `jms`.
+
 Client library::
-JMS API: refer to
-https://docs.oracle.com/javaee/7/api/javax/jms/package-summary.html[Java Interface Summary].
+JMS API: refer to the https://docs.oracle.com/javaee/7/api/javax/jms/package-summary.html[Java Interface Summary]. The connections are created by the client library of your broker, see <<_connection_to_the_broker>>.
+
+An example scenario that uses a combination of the JMS `consume` and `produce` steps is provided on https://github.com/qalipsis/qalipsis-examples/tree/master/jms[GitHub].
+
+Each step below is described with its configuration, its output and its examples, in YAML or JSON and in Kotlin side by side. In a xref:develop-scenarios/declarative-scenarios.adoc[declarative scenario], the options are written as properties, whose values can be xref:develop-scenarios/declarative-scenarios.adoc#_expressions[expressions]. Select your format once in any example, and it applies to all of them.
+
+The defaults of the plugin are written once in the scenario and apply to the following steps, which can still override them. They are described in the <<_jms_defaults,JMS defaults>>.
 
 == Supported steps
 
-=== Consume step
-The `consume` step within the JMS plugin consumes records from https://activemq.apache.org/[ActiveMQ].
+=== JMS steps
+
+The JMS steps exchange messages with a broker: `consume` receives the messages of queues or topics, and `produce` sends messages to queues or topics. They connect to the broker with the client library of your broker.
+
+==== Consume step
+
+The `consume` step receives the messages of queues or topics, and forwards each of them to the next step.
 
 Ancestor::
 Scenario
 
 Functionality::
-The `consume` step polls messages from the configured ActiveMQ connection, then uses the specified deserializer to convert each message into the target data type.
+* The `consume` step opens a single connection to the broker when it starts, and creates a consumer for each queue or topic.
+* Each received message is converted with the deserializer, then provided to a single minion.
+* The step consumes either queues, with a queue connection, or topics, with a topic connection, but not both.
 
-Example::
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection to the broker. In YAML and JSON, an object whose `provider` selects the client library of your broker, see <<_connection_to_the_broker>>. In Kotlin, a function creating a `javax.jms.QueueConnection` to consume queues, or a `javax.jms.TopicConnection` to consume topics, called once when the step starts. `queueConnection` and `topicConnection` are exclusive: the latest one replaces the other. +
+*Required*, unless set in the <<_jms_defaults,defaults>>.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+connection:
+  provider: activemq
+  url: tcp://localhost:61616
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+queueConnection {
+    ActiveMQConnectionFactory("tcp://localhost:61616").createQueueConnection()
+}
+// or, to consume topics:
+topicConnection {
+    ActiveMQConnectionFactory("tcp://localhost:61616").createTopicConnection()
+}
+----
+--
+======
+
+a| *Queues*: Names of the queues to consume, with a queue connection. Exclusive with the topics: in Kotlin, `queues` clears the topics. +
+*Required*, or the topics.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+queues: [ battery_state ]
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+queues("battery_state")
+----
+--
+======
+
+a| *Topics*: Names of the topics to consume, with a topic connection. Exclusive with the queues: in Kotlin, `topics` clears the queues. The provider `sqs` does not support the topics. +
+*Required*, or the queues.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+topics: [ battery_state ]
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+topics("battery_state")
+----
+--
+======
+
+a| *Deserialization*: Conversion of the content of each message. In YAML and JSON: `string` (UTF-8 text), `bytes` (content unchanged), `json` (maps, lists and values) or `jsonNode` (Jackson tree). Other deserializers are only available in Kotlin. In Kotlin, `deserialize` follows the configuration block of the step, with an instance of `JmsDeserializer`, its class or its qualified name. A class or a qualified name requires a constructor without argument. `JmsJsonDeserializer` converts the JSON of a `TextMessage` or a `BytesMessage` into the given class, and accepts a configuration of its Jackson mapper. +
+*Optional*, defaults to a UTF-8 text (`JmsStringDeserializer`). A message that is neither a `TextMessage` nor a `BytesMessage` then gives an empty text.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+deserialize: json
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.jms().consume { ... }
+.deserialize(JmsJsonDeserializer(BatteryState::class))
+
+// With a configuration of the Jackson mapper:
+.deserialize(JmsJsonDeserializer(BatteryState::class) {
+    disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+})
+
+// With a class or a qualified name, having a constructor without argument:
+.deserialize(JmsStringDeserializer::class)
+.deserialize<String>("io.qalipsis.plugins.jms.deserializer.JmsStringDeserializer")
+----
+--
+======
+
+a| *Distribution to the minions*: Each consumed message is provided to a single minion (unicast). In Kotlin, `unicast` sets the size of the buffer keeping the messages until the minions ask for them, and the idle timeout of the subscriptions. Refer to xref:plugins/plugins.adoc#singletonconfiguration-parameters[SingletonConfiguration parameters] for details. In YAML and JSON, this option is not available yet. +
+*Optional*, defaults to an unlimited buffer without idle timeout.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+unicast(bufferSize = 100, idleTimeout = Duration.ofSeconds(10))
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+In YAML and JSON, `jms.consume` is the first step of a chain.
+
+===== Output
+
+The step forwards one record for each message: the consumed record under `record` and the meters under `meters`.
+
+* `record.value`: the deserialized content of the message.
+* `record.destination`: the queue or topic of the message.
+* `record.offset`: position of the message among the ones consumed by the step.
+* `record.messageId`, `record.correlationId`, `record.priority`, `record.expiration`, `record.deliveredTime` and `record.timestamp`: the JMS headers of the message, null when the client library does not provide them. The times are in milliseconds since the Unix epoch.
+* `meters.consumedBytes`: size of the content of a `TextMessage` or a `BytesMessage`, 0 for other messages.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - jms.consume: # <1>
+      connection: # <2>
+        provider: activemq
+        url: tcp://localhost:61616
+      queues: [ battery_state ] # <3>
+      deserialize: json # <4>
+  - map: input.record.value # <5>
+----
+<1> Configures the consume step, as first step of a chain.
+<2> Declares the connection to the broker, see <<_connection_to_the_broker>>.
+<3> Specifies the name of the queue to consume messages from, exclusive with `topics`.
+<4> Deserializes the JSON content of each message as maps, lists and values.
+<5> Reads the deserialized value from `input.record.value`.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
-jms().consume { <1>
+.jms().consume { <1>
     queues("battery_state") <2>
     queueConnection { <3>
         ActiveMQConnectionFactory("tcp://localhost:61616").createQueueConnection()
     }
 }.deserialize(JmsJsonDeserializer(BatteryState::class)) <4>
- .map { result -> <5>
+.map { result -> <5>
     result.record.value <6>
 }
 ----
-<1> Enter the JMS namespace and start the Consume step.
+<1> Enter the JMS namespace and start the consume step.
 <2> Specify the name of the queue to consume messages from. Calling `queues()` clears any previously set topics.
-<3> Provide a `QueueConnection` instance. The lambda is called once per step execution to establish the connection.
+<3> Provide the `QueueConnection` to the broker. The function is called once, when the step starts.
 <4> Deserialize each consumed `javax.jms.Message` into a `BatteryState` instance using `JmsJsonDeserializer`.
-<5> Map the `JmsConsumerResult` to extract only the deserialized value for downstream steps.
-<6> `result.record.value` holds the deserialized `BatteryState` object produced by the deserializer.
+<5> Map the `JmsConsumerResult` to extract only the deserialized value for the next steps.
+<6> `result.record.value` holds the `BatteryState` object produced by the deserializer.
+--
+======
 
 //-
-Tip::
-The https://activemq.apache.org/[ActiveMQ] connection can be configured for either `queues` (`QueueConnection`) or `topics` (`TopicConnection`), but not both.
+
+Tips::
+* The connection can be configured for either `queues` (`queueConnection`) or `topics` (`topicConnection`), but not both.
+* Pair two `consume` steps with `innerJoin` to correlate the messages of two queues.
+
+//-
 
 Reference documentation::
-Refer to the  https://www.oracle.com/java/technologies/java-message-service.html[JMS] documentation for further parameter and configuration information.
+Refer to the https://www.oracle.com/java/technologies/java-message-service.html[JMS] documentation for further parameter and configuration information.
 
-=== Produce step
-The `produce` step within the JMS plugin produces records in https://activemq.apache.org/[ActiveMQ] using https://www.oracle.com/java/technologies/java-message-service.html[JMS].
+==== Produce step
+
+The `produce` step sends a batch of messages to one or more JMS destinations, queues or topics, for each input it receives. The content of the messages can be provided by the previous steps.
 
 Ancestor::
 Step
 
 Functionality::
-The `produce` step produces a batch of records into one or more https://www.oracle.com/java/technologies/java-message-service.html[JMS] `destinations`. The record values may be provided by previous steps.
+* The `produce` step opens a single connection to the broker when it starts, and reuses it for all the messages.
+* For each input, the step builds the list of the messages to send, converts each of them into the JMS message of its type, and sends it to its destination.
+* A message that cannot be sent is ignored: the step goes on with the next ones. Compare `producedRecords` with `recordsToProduce` in the output to detect it.
 
-Example::
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection to the broker. In YAML and JSON, an object whose `provider` selects the client library of your broker, see <<_connection_to_the_broker>>. In Kotlin, a function creating a `javax.jms.Connection`, called once when the step starts. +
+*Required*, unless set in the <<_jms_defaults,defaults>>.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+connection:
+  provider: activemq
+  url: tcp://localhost:61616
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    ActiveMQConnectionFactory("tcp://localhost:61616").createConnection()
+}
+----
+--
+======
+
+a| *Records*: Messages to send for each input. +
+*Required*. In YAML and JSON: `records`, or `forEach` and `record`. +
+In Kotlin, a function of the step context and the input, returning a list of `JmsProducerRecord`, each with: +
+`destination`: any implementation of `javax.jms.Destination`, such as `ActiveMQQueue("battery_state")`, required. +
+`messageType`: `TEXT` (the value is a `String`), `BYTES` (a `ByteArray`), `OBJECT` (a `Serializable`) or `AUTO`, defaults to `AUTO`. With `AUTO`, the type is inferred from the value: a `String` is sent as a `TextMessage`, a `ByteArray` as a `BytesMessage`, and any other `Serializable` value as an `ObjectMessage`. +
+`value`: the content of the message, required. +
+In YAML and JSON, each message has: +
+`queue` or `topic`: name of the destination, exactly one of them. The provider `sqs` does not support the topics. +
+`type`: `TEXT`, `BYTES` or `OBJECT` (Java serialization). Without `type`, bytes are sent as a `BytesMessage`, a text as a `TextMessage`, and any other value as JSON in a `TextMessage`. With `TEXT` or `BYTES`, a value that is not a text is sent as JSON. +
+`value`: the content of the message, required. +
+`forEach` is an expression returning a list, and `record` the message created for each item, with the same properties as the items of `records`. The item is named with `as`, which defaults to `item`. +
+The properties of the messages are templates that can use the variables `input` and `context`, and the item of `forEach`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+records:
+  - queue: battery_state
+    type: BYTES
+    value: "{{ input }}"
+----
+or, for each item of a list:
+[source,yaml]
+----
+forEach: input.orders
+as: order
+record:
+  queue: orders
+  type: TEXT
+  value: "{{ order }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+records { stepContext, input ->
+    listOf(
+        JmsProducerRecord(
+            destination = ActiveMQQueue("battery_state"),
+            messageType = JmsMessageType.BYTES,
+            value = jsonMapper.writeValueAsBytes(input)
+        )
+    )
+}
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+In YAML and JSON, `jms.produce` follows another step.
+
+===== Output
+
+The step forwards its input under `input` and the meters of the execution under `metrics`:
+
+* `metrics.recordsToProduce`: number of messages to send.
+* `metrics.producedRecords`: number of messages sent.
+* `metrics.producedBytes`: number of bytes sent, counted for the messages of type `TEXT` and `BYTES` only.
+
+===== Examples
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - jms.produce: # <1>
+      connection: # <2>
+        provider: activemq
+        url: tcp://localhost:61616
+      records: # <3>
+        - queue: battery_state # <4>
+          type: BYTES # <5>
+          value: "{{ input }}" # <6>
+----
+<1> Configures the produce step, after another step.
+<2> Declares the connection to the broker, see <<_connection_to_the_broker>>.
+<3> Builds one or more messages for each input.
+<4> Sends the message to the queue `battery_state`. Use `topic` to send it to a topic instead.
+<5> Sends the message as a `BytesMessage`.
+<6> Writes the input of the step as JSON in the message.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 .jms()
@@ -78,247 +458,481 @@ Example::
             JmsProducerRecord( <4>
                 destination = ActiveMQQueue("battery_state"), <5>
                 messageType = JmsMessageType.BYTES, <6>
-                value = objectMapper.writeValueAsBytes(input) <7>
+                value = jsonMapper.writeValueAsBytes(input) <7>
             )
         )
     }
 }
 ----
-<1> Enter the JMS namespace and start the Produce step.
-<2> Provide a `javax.jms.Connection` instance. The lambda is called once to establish the connection used for all produced records.
-<3> Define the list of `JmsProducerRecord` objects to produce. The lambda receives the step context (`_`, unused here) and the input value from the previous step.
-<4> Create a `JmsProducerRecord` — the QALIPSIS representation of a JMS message to be sent.
-<5> Set the destination as an `ActiveMQQueue`. Any concrete `javax.jms.Destination` implementation is valid here.
-<6> Set the message type to `BYTES`. Use `JmsMessageType.AUTO` if you want the type inferred from the value's runtime type.
-<7> Serialize `input` to a byte array using Jackson. This is passed as the message payload.
+<1> Enter the JMS namespace and start the produce step.
+<2> Provide the `javax.jms.Connection` used for all the messages. The function is called once, when the step starts.
+<3> Build the list of `JmsProducerRecord` to send, from the step context (`_`, unused here) and the input of the step.
+<4> Create a `JmsProducerRecord`, the QALIPSIS representation of a JMS message to send.
+<5> Set the destination as an `ActiveMQQueue`. Any implementation of `javax.jms.Destination` is valid.
+<6> Set the message type to `BYTES`. Use `JmsMessageType.AUTO` to infer the type from the value.
+<7> Serialize the input to a byte array with a Jackson `ObjectMapper` declared in your scenario.
+--
+======
 
-//-
-Tip::
-If you are not sure about the `JmsMessageType`, use `AUTO` to allow the system to infer the JMS message type from the value's runtime type (`String` → `TextMessage`, `ByteArray` → `BytesMessage`, other `Serializable` → `ObjectMessage`).
+A message for each item of a list:
 
-Reference documentation::
-Refer to the  https://www.oracle.com/java/technologies/java-message-service.html[JMS] documentation for further parameter and configuration information.
-
-== Configuration
-
-=== DSL parameters
-Available parameters are described in the table below.
-[cols="1,4" options="header"]
-|===
-| *Parameter*
-| *Description*
-
-| `connect`
-a| Defines the connection factory used by the `produce` step to establish a JMS connection. +
-*Applicable Step:* Produce +
-*Optional/Required:* Required +
-*Data Type:* Lambda within which connection parameters are defined. +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
 ----
-connect {
-    ActiveMQConnectionFactory("tcp://localhost:61616").createConnection()
-}
+  - jms.produce:
+      connection: { provider: activemq, url: "tcp://localhost:61616" }
+      forEach: input.orders # <1>
+      as: order # <2>
+      record: # <3>
+        queue: orders
+        type: TEXT
+        value: "{{ order }}"
+  - verify: input.metrics.producedRecords == size(input.input.orders) # <4>
 ----
+<1> Creates a message for each item of the list `orders` of the input.
+<2> Names the item `order`, instead of `item`.
+<3> Message created for each item, sent as JSON in a `TextMessage`.
+<4> Verifies that all the messages were sent.
+--
 
-| `consume`
-a| Configures the https://activemq.apache.org/[ActiveMQ] connection for the `consume` step. +
-*Applicable Step:* Consume +
-*Optional/Required:* Required +
-*Data Type:* Lambda within which connection parameters are defined. +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
 ----
-jms().consume {
-    queues("battery_state")
-    queueConnection {
-        ActiveMQConnectionFactory("tcp://localhost:61616").createQueueConnection()
+.jms()
+.produce {
+    connect {
+        ActiveMQConnectionFactory("tcp://localhost:61616").createConnection()
+    }
+    records { _, input -> <1>
+        input.orders.map { order ->
+            JmsProducerRecord(
+                destination = ActiveMQQueue("orders"),
+                messageType = JmsMessageType.TEXT,
+                value = jsonMapper.writeValueAsString(order)
+            )
+        }
     }
 }
-----
-
-| `queues`
-a| Specifies the name(s) of the queues to consume from. +
-*Applicable Step:* Consume +
-*Optional/Required:* Required  +
-*Data Type:*  String (vararg) +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
-----
-queues("battery_state")
-----
-
-| `queueConnection`
-a| Provides a `javax.jms.QueueConnection` instance for consuming from the specified queues. Setting this clears any previously set `topicConnection`. +
-*Applicable Step:* Consume +
-*Optional/Required:* Optional +
-*Data Type:* Lambda within which connection parameters are defined; returns a `javax.jms.QueueConnection`. +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
-----
-queueConnection {
-    ActiveMQConnectionFactory(
-      "tcp://localhost:61616",
-      "qalipsis_user",
-      "qalipsis_password"
-    )
+.verify { result -> <2>
+    assertThat(result.metrics.producedRecords).isEqualTo(result.input.orders.size)
 }
 ----
+<1> Create a message for each item of the list `orders` of the input.
+<2> Verify that all the messages were sent.
+--
+======
 
-| `topics`
-a| Specifies the name(s) of the topics to consume from. +
-*Applicable Step:* Consume +
-*Optional/Required:* Required +
-*Data Type:* String (vararg) +
-*Default Value:* N/A +
+//-
 
-.Example
+Tips::
+* If you are not sure about the `JmsMessageType`, use `AUTO` to infer the JMS message type from the value: `String` gives a `TextMessage`, `ByteArray` a `BytesMessage`, and other `Serializable` values an `ObjectMessage`.
+
+//-
+
+Reference documentation::
+Refer to the https://www.oracle.com/java/technologies/java-message-service.html[JMS] documentation for further parameter and configuration information.
+
+==== Connection to the broker
+
+In YAML and JSON, the connection of the steps and of the defaults is declared with the property `connection`, whose `provider` selects the client library that creates the connections. In Kotlin, you create the connections yourself with the client library of your broker, in `queueConnection`, `topicConnection` or `connect`.
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Provider*: Client library to use: `activemq`, `artemis`, `ibmmq`, `amqp` or `sqs`, see the table of the providers below. The value can be an expression. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  provider: artemis
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
-topics("battery_state")
+// org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory
+ActiveMQConnectionFactory("tcp://localhost:61616").createConnection()
 ----
+--
+======
 
-| `topicConnection`
-a| Provides a `javax.jms.TopicConnection` instance for consuming from the specified topics. Setting this clears any previously set `queueConnection`. +
-*Applicable Step:* Consume +
-*Optional/Required:* Required +
-*Data Type:* Lambda within which connection parameters are defined; `javax.jms.TopicConnection`. +
-*Default Value:* N/A +
+a| *URL*: URL of the broker, for the providers `activemq`, `artemis` and `amqp`. +
+*Optional*, defaults to `tcp://localhost:61616`, or `amqp://localhost:5672` for `amqp`.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  provider: amqp
+  url: amqp://broker.acme.com:5672
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
-topicConnection {
-  ActiveMQConnectionFactory(
-    "tcp://localhost:61616",
-    "qalipsis_user",
-    "qalipsis_password"
-  )
+// org.apache.qpid.jms.JmsConnectionFactory
+JmsConnectionFactory("amqp://broker.acme.com:5672").createConnection()
+----
+--
+======
+
+a| *Credentials*: `username` is the name of the user, and `password` its password. For the provider `sqs`, they are the AWS access key ID and secret access key. The password is a secret, see below. +
+*Optional*, defaults to none.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  provider: artemis
+  username: the-user
+  password: "{{ secret('artemis.password') }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+ActiveMQConnectionFactory("tcp://localhost:61616").createConnection("the-user", password)
+----
+--
+======
+
+a| *Client ID*: Client ID of the JMS connections of the steps. +
+*Optional*, defaults to the one generated by the client library.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  provider: activemq
+  clientId: battery-consumer
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+ActiveMQConnectionFactory("tcp://localhost:61616").createConnection().apply {
+    clientID = "battery-consumer"
 }
 ----
+--
+======
 
-| `records`
-a| Generates the list of `JmsProducerRecord` instances to send to the messaging platform. +
-*Applicable Step:* Produce +
-*Optional/Required:* Required +
-*Data Type:* Lambda that receives the step context and the input value, and returns a `List<JmsProducerRecord>`. +
-*Default Value:* N/A +
+a| *Options*: Options of the client library, as texts: query parameters of the URL for `activemq`, `artemis` and `amqp`, properties of the connection factory for `ibmmq`, or only `numberOfMessagesToPrefetch` for `sqs`. The options whose name contains `password`, `secret`, `token` or `credential` are secrets, see below. +
+*Optional*, defaults to none.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  provider: amqp
+  options: { amqp.idleTimeout: "60000" }
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
-records { stepContext, input ->
-    listOf(
-        JmsProducerRecord(
-            destination = ActiveMQQueue("battery_state"),
-            messageType = JmsMessageType.BYTES,
-            value = ObjectMapper().writeValueAsBytes(input)
-        )
-    )
-}
+JmsConnectionFactory("amqp://localhost:5672?amqp.idleTimeout=60000").createConnection()
 ----
+--
+======
 
-| `destination`
-a| Defines the destination for each `JmsProducerRecord` as either a queue or a topic. The value must be a concrete implementation of `javax.jms.Destination`. +
-*Applicable Step:* Produce +
-*Optional/Required:* Required +
-*Data Type:* `javax.jms.Destination` +
-*Default Value:* N/A +
+a| *IBM MQ settings*: Settings of the provider `ibmmq`: +
+`host`: host of the queue manager, defaults to `localhost`. +
+`port`: port of the queue manager, defaults to `1414`. +
+`queueManager`: name of the queue manager, defaults to the default queue manager. +
+`channel`: server-connection channel, defaults to `SYSTEM.DEF.SVRCONN`. +
+`transportType`: `client` or `bindings`, defaults to `client`. +
+`sslCipherSuite`: cipher suite of the TLS connection, defaults to none. +
+*Optional*.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  provider: ibmmq
+  host: mq.acme.com
+  port: 1414
+  queueManager: QM1
+  channel: DEV.APP.SVRCONN
+  transportType: client
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
-destination = ActiveMQQueue("battery_state")
+// com.ibm.mq.jms.MQConnectionFactory
+MQConnectionFactory().apply {
+    hostName = "mq.acme.com"
+    port = 1414
+    queueManager = "QM1"
+    channel = "DEV.APP.SVRCONN"
+    transportType = WMQConstants.WMQ_CM_CLIENT
+}.createConnection()
 ----
+--
+======
 
-| `messageType`
-a| Controls how the value of a `JmsProducerRecord` is converted into a native JMS `Message`. +
-*Applicable Step:* Produce +
-*Optional/Required:* Optional +
-*Data Type:* `JmsMessageType` enum — one of `TEXT`, `BYTES`, `OBJECT`, `AUTO` +
-*Default Value:* `JmsMessageType.AUTO` +
+a| *Amazon SQS settings*: Settings of the provider `sqs`: +
+`region`: AWS region, defaults to the one of the AWS SDK. +
+`endpoint`: endpoint of the SQS API, for example for LocalStack, defaults to the one of the region. +
+Without `username` and `password`, the default credentials of the AWS SDK are used. +
+*Optional*.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  provider: sqs
+  region: us-east-1
+  endpoint: "{{ config('sqs.endpoint') }}"
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
-messageType = JmsMessageType.BYTES
+SQSConnectionFactory(
+    ProviderConfiguration(),
+    SqsClient.builder().region(Region.of("us-east-1"))
+).createConnection()
 ----
-
-|`value`
-a| The payload of the JMS message. For Produce, this is the value passed into `JmsProducerRecord`. For Consume, this is the deserialized message body exposed on `JmsConsumerRecord<T>`. +
-*Applicable Steps:* Consume, Produce +
-*Optional/Required:* Required +
-*Data Type:* +
-Consume: the type parameter of `JmsConsumerRecord<T>`, determined by the configured deserializer +
-Produce: any value; must be compatible with the chosen `JmsMessageType` (`String` for `TEXT`, `ByteArray` for `BYTES`, `Serializable` for `OBJECT`) +
-*Default Value:* N/A +
-
-.Example
-----
-//Accessing the deserialized value from a consumer result.
-.map { result ->
-    result.record.value  // type is BatteryState, as resolved by JmsJsonDeserializer(BatteryState::class)
-}
-----
-
-.Example (Produce)
-[source,kotlin]
-----
-value = ObjectMapper().writeValueAsBytes(input)  //ByteArray, used with JmsMessageType.BYTES.
-----
-
-| `deserialize`
-a| Specifies the deserializer used to convert a consumed `javax.jms.Message` body into a typed value. Three overloads are available: pass a fully-qualified class name (`String`), a `KClass` reference, or a pre-built `JmsDeserializer<V>` instance. +
-*Applicable Step:* Consume +
-*Optional/Required:* Required +
-*Data Type:* Function overloads accepting either a `String` (fully-qualified class name), a `KClass` reference, or a pre-built `JmsDeserializer<V>` instance. The deserializer must be configured with the target type (e.g., `BatteryState`) as the type parameter V. +
-*Default Value:* `JmsStringDeserializer` (applied automatically when using `jms().consume {}`) +
-
-.Example
-[source,kotlin]
-----
-// Using a KClass reference. The class must have a no-arg constructor.
-.deserialize(JmsJsonDeserializer(BatteryState::class))
-
-// Using a fully-qualified class name. The class must have a no-arg constructor.
-.deserialize<String>("io.qalipsis.plugins.jms.deserializer.JmsStringDeserializer")
-
-// Using a pre-built instance with custom mapper configuration. The deserializer must be configured with the target type (BatteryState in this case) as the type parameter V.
-.deserialize(JmsJsonDeserializer(BatteryState::class) {
-    disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-})
-----
+--
+======
 |===
 
-=== Shared defaults for JMS steps
-You can define defaults once in the scenario section or just after, and let all following JMS steps inherit them.
+The properties `provider`, `username`, `password`, `clientId` and `options` are accepted by all the providers. The other ones are only accepted by the providers listed below, and the scenario is not loaded when a connection has a property that its provider does not support.
 
+.Providers of the connections
+[cols="1,2,2,2", options="header"]
+|===
+| Provider | Brokers | Client library to add | Specific properties
+
+| `activemq`
+| ActiveMQ Classic and Amazon MQ, with the OpenWire protocol
+| `org.apache.activemq:activemq-client`, tested with 5.19.2
+| `url`
+
+| `artemis`
+| ActiveMQ Artemis and Red Hat AMQ Broker, with the Core protocol
+| `org.apache.activemq:artemis-jms-client`, tested with 2.38.0
+| `url`
+
+| `amqp`
+| Brokers supporting AMQP 1.0, such as Azure Service Bus, Solace, RabbitMQ 4 or ActiveMQ Artemis, with Qpid JMS
+| `org.apache.qpid:qpid-jms-client`, tested with 1.17.0
+| `url`
+
+| `ibmmq`
+| IBM MQ
+| `com.ibm.mq:com.ibm.mq.allclient`, tested with 9.4.5.1
+| `host`, `port`, `queueManager`, `channel`, `transportType`, `sslCipherSuite`
+
+| `sqs`
+| Amazon SQS, queues only
+| `com.amazonaws:amazon-sqs-java-messaging-lib`, tested with 2.0.3
+| `region`, `endpoint`
+|===
+
+The client libraries of the providers are optional dependencies of the plugin: add the one of your broker to the dependencies of your project, next to the plugin. The scenario is not loaded when the library of the provider is missing, and the error names the library to add.
+
+[source,kotlin]
+----
+dependencies {
+    implementation("io.qalipsis.plugin:qalipsis-plugin-jms")
+    implementation("org.apache.activemq:artemis-jms-client:2.38.0")
+}
+----
+
+The `password`, and the `options` whose name contains `password`, `secret`, `token` or `credential` (whatever the case), are secrets: write them only as `"{{ secret('…') }}"` or `"{{ config('…') }}"`, see xref:develop-scenarios/declarative-scenarios.adoc#_secrets[Secrets] and xref:develop-scenarios/declarative-scenarios.adoc#_configuration_properties[Configuration properties]. A secret written in another way, such as a literal value, is refused when the scenario is loaded.
+
+[source,yaml]
+----
+  - jms.consume:
+      connection:
+        provider: artemis
+        url: "{{ config('artemis.url') }}"
+        username: the-user
+        password: "{{ secret('artemis.password') }}"
+      queues: [ orders ]
+      deserialize: json
+  - verify: input.record.value.quantity > 0
+----
+
+==== JMS defaults
+
+The defaults apply to the `consume` and `produce` steps declared after them. The defaults are written once in the scenario, and the steps can still override them:
+
+* The defaults are applied first, when the step is created. A connection declared in the step then replaces the one of the defaults: the properties of the two connections are not merged.
+* The monitoring of the step only overrides the flags it sets, `events` or `meters`, and keeps the other one from the defaults.
+
+In Kotlin, you can also declare or complete the defaults in the middle of a chain with `.jms().defaults { ... }`: they apply to the steps created after.
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection to the broker, used by the steps that do not declare their own one. In YAML and JSON, a single `connection`, with the properties described in <<_connection_to_the_broker>>, used by the two steps. In Kotlin, `connection` is used by the `produce` steps, and `queueConnection` or `topicConnection` by the `consume` steps. `queueConnection` and `topicConnection` are exclusive, and must match the destinations of the steps: a queue connection for the queues, a topic connection for the topics. +
+*Optional*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection: { provider: activemq, url: "tcp://localhost:61616" }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    ActiveMQConnectionFactory("tcp://localhost:61616").createConnection()
+}
+queueConnection {
+    ActiveMQConnectionFactory("tcp://localhost:61616").createQueueConnection()
+}
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the JMS steps. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring {
+    events = true
+    meters = true
+}
+----
+--
+======
+|===
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+scenario:
+  name: my-scenario
+  defaults:
+    jms:
+      connection: { provider: activemq, url: "tcp://localhost:61616" } # <1>
+      monitoring: { events: false } # <2>
+load:
+  - jms.consume: # <3>
+      queues: [ battery_state ]
+      deserialize: json
+----
+<1> Connection of the following JMS steps.
+<2> Disables the events of all the JMS steps, the meters remaining enabled.
+<3> The step uses the connection of the defaults.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 scenario {
-  jms().defaults { <1>
-    connection {
+  jms().defaults {
+    connection { <1>
       ActiveMQConnectionFactory("tcp://localhost:61616").createConnection()
     }
     queueConnection {
       ActiveMQConnectionFactory("tcp://localhost:61616").createQueueConnection()
     }
-    topicConnection {
-      ActiveMQConnectionFactory("tcp://localhost:61616").createTopicConnection()
-    }
-    monitoring {
-      events = true
-      meters = true
+    monitoring { <2>
+      events = false
     }
   }
 }
+// ...
+.jms().consume { <3>
+    queues("battery_state")
+}
 ----
-<1> Defaults are applied to subsequent JMS steps in the same scenario. Individual steps can still override values.
+<1> Connections of the following `produce` and `consume` steps.
+<2> Disables the events of all the JMS steps, the meters remaining enabled.
+<3> The step uses the queue connection of the defaults.
+--
+======

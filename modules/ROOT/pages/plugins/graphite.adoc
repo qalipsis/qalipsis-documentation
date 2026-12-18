@@ -1,464 +1,840 @@
 = Graphite plugin [.badge.oss]## ##[.badge.commercial]## ##[.badge.cloud]## ##
+:page-toclevels: 3
 
 == Overview
 
-The `https://github.com/graphite-project/graphite-web[Graphite]` plugin connects QALIPSIS to Graphite using the pickle or plaintext protocol.
+The https://github.com/graphite-project/graphite-web[Graphite] plugin connects QALIPSIS to Graphite: it polls data points with the render API of Graphite-web, and saves data points with the plaintext or pickle protocol.
 
 Technology addressed::
-
 Graphite: https://graphiteapp.org/
 
 Dependency::
-`io.qalipsis:plugin-graphite`
+`io.qalipsis.plugin:qalipsis-plugin-graphite`
 
 Namespace in scenario::
 `graphite()`
+
+Steps in YAML and JSON::
+`graphite.poll`, `graphite.save`, defaults `graphite`.
 
 Client library::
 * https://netty.io/[Netty]
 * https://ktor.io/[Ktor]
 
+Example scenarios using a combination of the Graphite steps are provided on https://github.com/qalipsis/qalipsis-examples/tree/main/graphite[GitHub].
+
+Each step below is described with its configuration, its output and its examples, in YAML or JSON and in Kotlin side by side. In a xref:develop-scenarios/declarative-scenarios.adoc[declarative scenario], the options are written as properties, whose values can be xref:develop-scenarios/declarative-scenarios.adoc#_expressions[expressions]. Select your format once in any example, and it applies to all of them.
+
+The defaults of the plugin are written once in the scenario and apply to the following steps, which can still override them. They are described in the <<_graphite_defaults,Graphite defaults>>.
+
+QALIPSIS can also publish its meters and events to Graphite, and read them back to build data series and reports: see the <<_publishers,publishers>> and the <<_data_providers,data providers>>.
+
 == Supported steps
 
-=== Poll step
-The poll step within the Graphite plugin collects metrics from a Graphite server and broadcasts them to other components.
+=== Graphite steps
+
+The Graphite steps read and write the series of data points of Graphite: `poll` periodically fetches data points with the render API of Graphite-web, and `save` sends data points to Carbon with the plaintext or pickle protocol. The two steps use different connections.
+
+==== Poll step
+
+The `poll` step collects data points from a Graphite server at regular intervals, and distributes them to the minions, typically for monitoring and visualization purposes.
 
 Ancestor::
-Scenario or Step
+Scenario
 
-Functionality::  
-The ‘poll’ step is typically used to collect and distribute metrics for monitoring and visualization purposes.
- 
-Example::
+Functionality::
+The `poll` step is created only once in a scenario. It executes the query with the render API of Graphite-web, waits for the poll delay, then executes it again.
+
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *URL*: URL of the render API of Graphite-web, including its path, such as `http://localhost:8080/render`. +
+*Optional*, defaults to the URL of the <<_graphite_defaults,defaults>>, or `http://127.0.0.1:8086`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  url: http://localhost:8080/render
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    server("http://localhost:8080/render")
+}
+----
+--
+======
+
+a| *Basic authentication*: Name and password of the user for the basic authentication, set together. +
+*Optional*, no authentication by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  username: myUser
+  password: "{{ secret('graphite-password') }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    basicAuthentication("myUser", "password")
+}
+----
+--
+======
+
+a| *Targets*: Paths of the series to fetch, with the wildcards and functions of Graphite. In Kotlin, several targets can also be separated by a pipe `\|` in a single text. +
+*Required*, unless series by tag are set.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+query:
+  targets: [ "device.battery-state.*" ]
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+query {
+    withTarget("device.battery-state.*")
+}
+----
+--
+======
+
+a| *Series by tag*: Series selected by the value of a tag: the name of the tag and the expected value, starting with `~` for a regular expression. +
+*Required*, unless targets are set.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+query:
+  seriesByTag: [ { tag: name, pattern: "~app.errors.*" } ]
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+query {
+    withTargetFromSeriesByTag("name", "~app.errors.*")
+}
+----
+--
+======
+
+a| *From*: Beginning of the period, in the format of the render API, such as `-10min` or an epoch. In Kotlin, it can also be an epoch in seconds, an `Instant` after the epoch, or a `GraphiteMetricsTime`, made of an amount and a unit (`SECONDS`, `MINUTES`, `HOURS`, `DAYS`, `WEEKS`, `MONTHS` or `YEARS`). +
+*Optional*, the default of the render API applies.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+query:
+  from: -2d
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+query {
+    from(GraphiteMetricsTime(-2, GraphiteMetricsTimeUnit.DAYS))
+    // or from("-2d"), from(1620000000L), from(Instant.now().minusSeconds(3600))
+}
+----
+--
+======
+
+a| *Until*: End of the period, in the format of the render API, such as `now` or an epoch. In Kotlin, it accepts the same types as the beginning of the period. +
+*Optional*, the default of the render API applies.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+query:
+  until: now
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+query {
+    until("now")
+}
+----
+--
+======
+
+a| *No null points*: Removes the data points without value from the returned series. +
+*Optional*, defaults to `true`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+query:
+  noNullPoints: false
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+query {
+    noNullPoints(false)
+}
+----
+--
+======
+
+a| *Poll delay*: Delay between the end of a poll and the start of the next one, a positive duration. +
+*Optional*, defaults to 10 seconds.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+pollDelay: 1s
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+pollDelay(Duration.ofSeconds(1))
+----
+--
+======
+
+a| *Delivery to the minions*: How the polled results are delivered to the minions: `unicast`, `broadcast` or `loop`, with the size of the buffer and the idle timeout. Refer to xref:plugins/plugins.adoc#singletonconfiguration-parameters[Singleton configuration parameters] for the strategies. In YAML and JSON, this option is not available yet. +
+*Optional*, defaults to `unicast` with an unlimited buffer.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+broadcast(123, Duration.ofSeconds(20))
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+The step forwards the series fetched by each poll: the list of series under `results`, each with its `target`, `tags` and `dataPoints` (each with its `value` and `timestamp`), and the meters of the query under `meters` (`fetchedRecords` and `timeToResult`). Use the step `flatten` to process the series one by one.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - graphite.poll:
+      name: my-poll-step
+      connect: # <1>
+        url: http://localhost:8080/render
+        username: me
+        password: "{{ secret('pwd') }}"
+      query: # <2>
+        targets: [ "device.battery-state.*" ]
+        seriesByTag: [ { tag: name, pattern: "~app.errors.*" } ]
+        from: -2d
+        noNullPoints: true
+      pollDelay: 1s # <3>
+  - flatten: # <4>
+----
+<1> Connects to the render API of Graphite-web.
+<2> Fetches the series matching the targets and the tag, over the last two days.
+<3> Waits one second between the end of a poll and the start of the next one.
+<4> Provides the series one by one.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 graphite().poll {
-  name = "my-poll-step"
-
-  connect { 
-    server("http://localhost:8080")
-  }
-
-  query( 
-    GraphiteQuery("device.battery-state.*")
-      .from( 
-        GraphiteMetricsTime(
-          2,
-          GraphiteMetricsTimeSignUnit.MINUS,
-          GraphiteMetricsTimeUnit.DAYS
-        )
-      )
-      .noNullPoints(true)
-  )
-  broadcast(123, Duration.ofSeconds(20))
-  pollDelay(Duration.ofSeconds(1))
+    name = "my-poll-step"
+    connect { <1>
+        server("http://localhost:8080/render")
+        basicAuthentication("me", "password")
+    }
+    query { <2>
+        withTarget("device.battery-state.*")
+        withTargetFromSeriesByTag("name", "~app.errors.*")
+        from(GraphiteMetricsTime(-2, GraphiteMetricsTimeUnit.DAYS))
+        noNullPoints(true)
+    }
+    broadcast(123, Duration.ofSeconds(20)) <3>
+    pollDelay(Duration.ofSeconds(1)) <4>
 }
 ----
-
+<1> Connect to the render API of Graphite-web.
+<2> Fetch the series matching the targets and the tag, over the last two days.
+<3> Deliver all the polled series to all the minions.
+<4> Wait one second between the end of a poll and the start of the next one.
+--
+======
 
 Reference documentation::
-Refer to the https://github.com/graphite-project/graphite-web/tree/master/docs[Graphite] documentation for parameter and configuration information. 
+Refer to the https://github.com/graphite-project/graphite-web/tree/master/docs[Graphite] documentation for parameter and configuration information.
 
-=== Save step
-The `save` step within the Graphite plugin persists records into a Graphite database using the save query.
+==== Save step
+
+The `save` step sends data points to Graphite, for each input it receives.
 
 Ancestor::
-Scenario or Step
+Step
 
 Functionality::
-The `save` step's input and step context are used to generate documents to save into Graphite.
+The input of the `save` step and the step context are used to generate the data points to save into Graphite, which are sent with the plaintext or pickle protocol.
 
-Example::
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Server*: Host and port of the receiver of Carbon. +
+*Optional*, defaults to the server of the <<_graphite_defaults,defaults>>, or `localhost` and `2003`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  host: localhost
+  port: 2004
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    server("localhost", 2004)
+}
+----
+--
+======
+
+a| *Protocol*: Protocol to send the data: `plaintext` or `pickle`. +
+*Optional*, defaults to `plaintext`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  protocol: pickle
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    protocol(GraphiteProtocol.PICKLE)
+}
+----
+--
+======
+
+a| *Transport*: Netty transport of the connection. In YAML and JSON: `nio` (portable), `epoll` (Linux) or `kqueue` (macOS and BSD), in lower or upper case. In Kotlin, the class of the channel and the group of threads, whose types must match. A native transport is only available on its platform. Leave the default value if you are not familiar with those settings. +
+*Optional*, defaults to `nio`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  transport: epoll
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    netty(EpollSocketChannel::class) { EpollEventLoopGroup() }
+}
+----
+--
+======
+
+a| *Records*: Data points to save for each input, each with the path of its series (required), its numeric value (required), its timestamp and its tags (texts by name). In YAML and JSON, the timestamp is an instant, epoch milliseconds or an ISO-8601 text, and the values can use the variables `input` and `context`. In Kotlin, the records are instances of `GraphiteRecord`, created from the step context and the input. +
+*Required*. The timestamp defaults to the current time.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+records:
+  - path: "device.battery-state.{{ input.deviceId }}"
+    value: "{{ input.batteryLevel }}"
+    timestamp: "{{ input.timestamp }}"
+    tags: { env: prod, zone: eu-west }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+records { _, input ->
+    listOf(
+        GraphiteRecord(
+            path = "device.battery-state.${input.deviceId.lowercase()}",
+            value = input.batteryLevel,
+            timestamp = input.timestamp,
+            tags = mapOf("env" to "prod", "zone" to "eu-west")
+        )
+    )
+}
+----
+The tags can also be passed as pairs, with the name `metricPath` for the path: `GraphiteRecord("device.battery-state.1", Instant.now(), 12, "env" to "prod")`.
+--
+======
+
+a| *Records for each item of a list*: Creates one record for each item of a list, instead of listing the records. In YAML and JSON, `forEach` is an expression returning the list, `as` the name of the variable containing the item (defaults to `item`), and `record` the record created for each item, with the same properties as the items of `records`. In Kotlin, map the list into records. +
+*Optional*, replaces the list of records.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+forEach: input.measures
+as: measure
+record:
+  path: "app.{{ measure.name }}"
+  value: "{{ measure.value }}"
+  timestamp: "{{ measure.timestamp }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+records { _, input ->
+    input.measures.map { measure ->
+        GraphiteRecord(path = "app.${measure.name}", value = measure.value, timestamp = measure.timestamp)
+    }
+}
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: false, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = false; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+The step forwards the input under `input` and the meters of the step under `meters` (`savedMessages` and `timeToResult`).
+
+===== Examples
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - graphite.save:
+      connect: { host: localhost, port: 2003 } # <1>
+      records: # <2>
+        - path: "device.battery-state.{{ input.deviceId }}"
+          value: "{{ input.batteryLevel }}"
+          timestamp: "{{ input.timestamp }}"
+      monitoring: { events: false, meters: true } # <3>
+----
+<1> Connects to the plaintext receiver of Carbon.
+<2> Builds the data points to save for each input.
+<3> Publishes only the meters of the step.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 .graphite()
 .save {
-
-  connect {
-    server("localhost", 2003)
-  }
-
-  records { StepContext, input ->
-    listOf(
-      GraphiteRecord(
-        metricPath = "device.battery-state.${input.deviceId.lowercase()}",
-        value = input.batteryLevel,
-        timestamp = input.timestamp
-      )
-    )
-  }
-  monitoring {
-    events = false
-    meters = true
-  }
+    connect { <1>
+        server("localhost", 2003)
+    }
+    records { _, input -> <2>
+        listOf(
+            GraphiteRecord(
+                path = "device.battery-state.${input.deviceId.lowercase()}",
+                value = input.batteryLevel,
+                timestamp = input.timestamp
+            )
+        )
+    }
+    monitoring { <3>
+        events = false
+        meters = true
+    }
 }
 ----
+<1> Connect to the plaintext receiver of Carbon.
+<2> Build the data points to save for each input.
+<3> Publish only the meters of the step.
+--
+======
+
+A record for each item of a list, with the pickle protocol:
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - graphite.save:
+      connect: { host: localhost, port: 2004, protocol: pickle, transport: epoll } # <1>
+      forEach: input.measures # <2>
+      as: measure
+      record:
+        path: "app.{{ measure.name }}"
+        value: "{{ measure.value }}"
+        timestamp: "{{ measure.timestamp }}"
+        tags: { host: "{{ context.minionId }}" }
+----
+<1> Connects to the pickle receiver of Carbon, with the native transport of Linux.
+<2> Creates a record for each item of `input.measures`, named `measure` in the templates.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.graphite()
+.save {
+    connect { <1>
+        server("localhost", 2004)
+        protocol(GraphiteProtocol.PICKLE)
+        netty(EpollSocketChannel::class) { EpollEventLoopGroup() }
+    }
+    records { context, input -> <2>
+        input.measures.map { measure ->
+            GraphiteRecord(
+                path = "app.${measure.name}",
+                value = measure.value,
+                timestamp = measure.timestamp,
+                tags = mapOf("host" to context.minionId)
+            )
+        }
+    }
+}
+----
+<1> Connect to the pickle receiver of Carbon, with the native transport of Linux.
+<2> Create a record for each item of `input.measures`.
+--
+======
 
 Reference documentation::
-Refer to the https://github.com/graphite-project/graphite-web/tree/master/docs[Graphite] documentation for further parameter and configuration information. 
+Refer to the https://github.com/graphite-project/graphite-web/tree/master/docs[Graphite] documentation for further parameter and configuration information.
 
-== Configuration
+==== Graphite defaults
 
-=== DSL parameters
+The defaults apply to the `poll` and `save` steps that follow them in the scenario: the poll connection to the `poll` steps, the save connection to the `save` steps, and the monitoring to both. They are applied first, then the options of the step override them: in Kotlin, the `connect` block of the step runs after the one of the defaults, and each function it calls replaces the values it sets; in YAML and JSON, each property of `connect` or `monitoring` set in the step replaces the one of the defaults, the user name and the password going together.
 
-Available parameters are described in the table below.
-
-[cols="1,4" options="header"]
+[cols="1", options="header"]
 |===
-| *Parameter* 
-| *Description*
+| Option
 
-| `connect` 
-a| Configures the connection to the https://github.com/graphite-project/graphite-web[Graphite] server. +
-*Applicable Steps:* Poll, Save +  
-*Optional/Required:* Required +
-*Data Type:* Lambda within which connection parameters are defined. +
-*Default Value:* N/A +
+a| *Poll connection*: Connection to the render API of Graphite-web of the `poll` steps, with the same options as their `connect`. +
+*Optional*.
 
-.Example (Save)
-[source,kotlin,linenumbers]
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
 ----
-connect {
-  server("localhost", 2003)
-  protocol(GraphiteProtocol.PICKLE)
-  netty(channelClass) { workerGroup }
-}
+pollConnection:
+  url: http://localhost:8080/render
 ----
-.Example (Poll)
-[source,kotlin,linenumbers]
-----
-connect {
-  server("http://localhost:8090/render")
-  basicAuthentication("myUser", "password") 
-} 
-----
+--
 
-| `connect.server`
-a| Sets the base URL of the Graphite HTTP server used to execute queries.  +
-*Applicable Steps:* Poll, Save +  
-*Optional/Required:* Required +
-*Data Type:* String +
-*Default Value:* N/A +
-
-.Example (Save)
-[source,kotlin,linenumbers]
-----
-server("localhost", 2003)
-----
-
-.Example (Poll)
-[source,kotlin,linenumbers]
-----
-server("http://localhost:8090/render")
-----
-
-|`records`
-a| Factory that produces a collection of `GraphiteRecord` instances to be sent for each input. +
-*Applicable Steps:* Save    +
-*Optional/Required:* Required +
-*Data Type:* Lambda that receives the step context and input to return `Collection<GraphiteRecord>`. +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin,linenumbers]
-----
-records { stepContext, input ->
-  listOf(
-    GraphiteRecord(
-      metricPath = "device.battery-state.${input.deviceId.lowercase()}",
-      value = input.batteryLevel,
-      timestamp = input.timestamp
-    )
-  )
-}
-----
-
-|`GraphiteRecord`
-a| Defines the data format of the saved records. +
-*Applicable Steps:* Save    +
-*Optional/Required:* Required +
-*Data Type:*  `GraphiteRecord` data class +
-*Default Value:* N/A +
-
-.Example (arrayOf tags)
-[source,kotlin,linenumbers]
-----
-GraphiteRecord(
-  metricPath = "device.battery-state.${input.deviceId.lowercase()}",
-  value = input.batteryLevel,
-  timestamp = input.timestamp,
-  tags = arrayOf("env" to "prod", "zone" to "eu-west")
-)
-----
-
-.Example (mapOf tags)
-[source,kotlin,linenumbers]
-----
-GraphiteRecord(
-  metricPath = "device.battery-state.${input.deviceId.lowercase()}",
-  value = input.batteryLevel,
-  timestamp = input.timestamp,
-  tags = mapOf("env" to "prod", "zone" to "eu-west")
-)
-----
-
-|`metricPath`, `path`
-a|Metric name or path used by Graphite. +
-*Applicable Steps:* Save    +
-*Optional/Required:* Required +
-*Data Type:* String +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin,linenumbers]
-----
-metricPath = "device.battery-state.${input.deviceId.lowercase()}"
-----
-
-|`value`
-a| Numeric value to record.    +
-*Applicable Steps:* Save    +
-*Optional/Required:* Required +
-*Data Type:* Number +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin,linenumbers]
-----
-value = input.batteryLevel
-----
-
-|`timestamp`
-a| Captures the exact moment the value recorded.  +
-*Applicable Steps:* Save    +
-*Optional/Required:* Required +
-*Data Type:* java.time.Instant +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin,linenumbers]
-----
-timestamp = input.timestamp
-----
-
-|`tags`
-a| Optional labels attached to the record. +
-*Applicable Steps:* Save  +
-*Optional/Required:* Required  +
-*Data Type:* Map<String, String> \| vararg tags: Pair<String, String> +
-*Default Value:* N/A +
-
-.Examples
-[source,kotlin,linenumbers]
-----
-tags = mapOf("env" to "prod")
-----
-[source,kotlin,linenumbers]
-----
-tags = arrayOf("env" to "prod", "zone" to "eu-west")
-----
-
-| `monitoring`
-a| Configures QALIPSIS monitoring (meters/events) for the step.  +
-Refer to xref:plugins/plugins.adoc#monitoring-parameters[Monitoring parameters] for configuration details and examples of usage.
-
-| `query`
-a|Specifies a query to poll data from the https://github.com/graphite-project/graphite-web[Graphite] server. +
-*Applicable Steps:*  Poll +
-*Optional/Required:* Required +
-*Data Type:* Lambda within which query parameters are defined. + 
-*Default Value:* N/A +
-
-.Example
-[source,kotlin,linenumbers]
-----
-query {
-  withTarget("device.battery-state.*")
-    .from(GraphiteMetricsTime(-2, GraphiteMetricsTimeUnit.DAYS))
-    .noNullPoints(true)
-}
-----
-
-| `query.withTarget`
-a|Adds a new target to the request. +
-*Applicable Steps:*  Poll +
-*Optional/Required:* Optional +
-*Data Type:* Function + 
-*Default Value:* N/A +
-
-.Example
-[source,kotlin,linenumbers]
-----
-query {
-  withTarget("device.battery-state.*")
-}
-----
-
-| `query.withTargetFromSeriesByTag`
-a|Adds a new target defined on a series by tag to the request. +
-*Applicable Steps:*  Poll +
-*Optional/Required:* Optional +
-*Data Type:* Function + 
-*Default Value:* N/A +
-
-.Example
-[source,kotlin,linenumbers]
-----
-query {
-  withTargetFromSeriesByTag("tag-name", "~qalipsis.test.key.*")
-}
-----
-
-| `query.from`
-a|Sets the start time for the query. Accepts multiple types; Instant overload requires a date after epoch. +
-*Applicable Steps:*  Poll +
-*Optional/Required:* Optional +
-*Data Type:* Function + 
-*Default Value:* N/A +
-
-.Examples
-[source,kotlin,linenumbers]
-----
-query {
-  from("-2h")
-}
-----
-[source,kotlin,linenumbers]
-----
-query {
-  from(1620000000L)
-}
-----
-[source,kotlin,linenumbers]
-----
-query {
-  from(instant.now()) //Instant must be after epoch.
-}
-----
-[source,kotlin,linenumbers]
-----
-query {
-  from(GraphiteMetricsTime(1, GraphiteMetricsTimeUnit.HOURS))
-}
-----
-
-| `query.until`
-a|Sets the end time for the query. +
-*Applicable Steps:*  Poll +
-*Optional/Required:* Optional +
-*Data Type:* Function + 
-*Default Value:* N/A +
-
-.Examples
-[source,kotlin,linenumbers]
-----
-query {
-  until("-2h")
-}
-----
-[source,kotlin,linenumbers]
-----
-query {
-  until(1620000000L)
-}
-----
-[source,kotlin,linenumbers]
-----
-query {
-  until(instant.now()) //Instant must be after epoch
-}
-----
-[source,kotlin,linenumbers]
-----
-query {
-  until(GraphiteMetricsTime(1, GraphiteMetricsTimeUnit.HOURS))
-}
-----
-
-| `query.noNullPoints`
-a|When true, null points are excluded from the returned series. +
-*Applicable Steps:* Poll +
-*Optional/Required:* Optional +
-*Data Type:* Boolean Function +
-*Default Value:* True +
-
-.Example
+Kotlin::
++
+--
 [source,kotlin]
 ----
-query {
-  noNullPoints(true)
+pollConnection {
+    server("http://localhost:8080/render")
 }
 ----
+--
+======
 
-| `GraphiteMetricsTime`
-a|The window of time to retrieve data from Graphite. +
-*Applicable Steps:* Poll +
-*Optional/Required:* Optional +
-*Data Type:* Graphite time shorthand (amount + unit). +
-*Default Value:* True +
+a| *Save connection*: Connection of the `save` steps, with the same options as their `connect`. +
+*Optional*.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+saveConnection:
+  host: localhost
+  port: 2004
+  protocol: pickle
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
-GraphiteMetricsTime(1, GraphiteMetricsTimeUnit.HOURS)
+saveConnection {
+    server("localhost", 2004)
+    protocol(GraphiteProtocol.PICKLE)
+}
 ----
+--
+======
 
-| `GraphiteMetricsTimeUnit`
-a|Units for the Graphic Metrics Time +
-*Applicable Steps:*  Poll +
-*Optional/Required:* Optional +
-*Data Type:* Graphite time shorthand (amount + unit). +
-*Default Value:* True +
+a| *Monitoring*: Events and meters published by the Graphite steps. +
+*Optional*, events and meters enabled by default.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
-GraphiteMetricsTime(1, GraphiteMetricsTimeUnit.HOURS)
+monitoring {
+    events = true
+    meters = true
+}
 ----
-
-| `singletonConfiguration`
-a| Configures how polled results are delivered to scenario minions. +
-  Refer to xref:plugins/plugins.adoc#singletonconfiguration-parameters[SingletonConfiguration parameters] for details on strategies and examples of usage.
-
-| `pollDelay`
-a|Frequency/delay between two poll executions. +
-*Applicable Step:* Poll +
-*Optional/Required:* Optional +
-*Data Type:* Duration +
-*Default Value:* 10s +
-
-.Example
-[source,kotlin,linenumbers]
-----
-pollDelay(Duration.ofSeconds(1))
-----
-
+--
+======
 |===
 
-=== Shared defaults for Graphite steps
-You can define defaults once in the scenario section or just after, and let all following Graphite steps inherit them.
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+scenario:
+  name: my-scenario
+  defaults:
+    graphite:
+      pollConnection: { url: "http://localhost:8080/render" } # <1>
+      saveConnection: { host: localhost, port: 2004, protocol: pickle } # <2>
+      monitoring: { events: true, meters: true } # <3>
+load:
+  - graphite.poll:
+      query: { targets: [ "app.requests.*" ], from: -10min } # <4>
+----
+<1> Connection of the following `poll` steps.
+<2> Connection of the following `save` steps.
+<3> Monitoring of all the Graphite steps.
+<4> The step only sets its query, and uses the connection of the defaults.
+--
 
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 scenario {
-  graphite().defaults { <1>
-    pollConnection {
-      server("http://localhost:8090/render")
+  graphite().defaults {
+    pollConnection { <1>
+      server("http://localhost:8080/render")
     }
-    saveConnection {
-      server("localhost", 2003)
+    saveConnection { <2>
+      server("localhost", 2004)
       protocol(GraphiteProtocol.PICKLE)
     }
-    monitoring {
+    monitoring { <3>
       events = true
       meters = true
     }
   }
 }
+// ...
+graphite().poll {
+    query { <4>
+        withTarget("app.requests.*")
+        from("-10min")
+    }
+}
 ----
-<1> Defaults are applied to subsequent Graphite steps in the same scenario. Individual steps can still override values.
+<1> Connection of the following `poll` steps.
+<2> Connection of the following `save` steps.
+<3> Monitoring of all the Graphite steps.
+<4> The step only sets its query, and uses the connection of the defaults.
+--
+======
 
-== Analytics
+== Publishers
 
 QALIPSIS can publish the meters and events collected during a campaign to Graphite through dedicated publishers.
 
