@@ -56,3 +56,98 @@ java -jar qalipsis.jar -c datasource-pool-min=4 -c datasource-pool-max=10
 ---- 
 
 The command line arguments take precedence over both the `qalipsis.yml` file and environment variables.
+
+[#_providing_the_secrets]
+== Providing the secrets
+
+The xref:develop-scenarios/declarative-scenarios.adoc#_secrets[scenarios written in YAML or JSON] read their passwords and tokens with the function `secret`, for example `+secret('shop.api-token')+`. Do not write these values in the scenario files: provide them to QALIPSIS when it starts.
+
+A secret is searched in the following places, in this order:
+
+. The configuration property `qalipsis.secrets.<key>`, provided by any of the means above.
+. A file named after the key, in the directories of `scenarios.secrets.directories`. The line break at the end of the file is ignored.
+
+[cols="2,1,3", options="header"]
+|===
+| Property | Default | Description
+
+| `scenarios.secrets.directories`
+| `/run/secrets`
+| Directories of the files of the secrets, separated by commas. The first directory containing the file wins.
+|===
+
+The key only contains letters, digits, dots, hyphens and underscores. A scenario using a secret that cannot be found is not loaded.
+
+=== As configuration properties
+
+[source,sh]
+----
+# Environment variable.
+export QALIPSIS_SECRETS_SHOP_API_TOKEN=my-token
+
+# Command line argument.
+java -jar qalipsis.jar -c qalipsis.secrets.shop.api-token=my-token
+----
+
+[WARNING]
+====
+Avoid writing the secrets in `qalipsis.yml`: the file is often stored with the project. Prefer the environment variables, the files of the secrets or the secrets of your deployment platform.
+====
+
+=== As files
+
+The files are the way Docker and Kubernetes provide their secrets: each one is mounted as a file under `/run/secrets`, named after the secret.
+
+[tabs]
+======
+Docker Compose::
++
+[source,yaml]
+----
+services:
+  qalipsis:
+    image: my-scenarios:latest
+    secrets:
+      - shop.api-token # <1>
+
+secrets:
+  shop.api-token:
+    file: ./secrets/shop.api-token.txt
+----
+<1> Mounted as `/run/secrets/shop.api-token`.
+
+Kubernetes::
++
+[source,yaml]
+----
+apiVersion: v1
+kind: Secret
+metadata:
+  name: shop-secrets
+stringData:
+  shop.api-token: my-token # <1>
+---
+# In the specification of the pod of QALIPSIS.
+spec:
+  containers:
+    - name: qalipsis
+      volumeMounts:
+        - name: shop-secrets
+          mountPath: /run/secrets
+          readOnly: true
+  volumes:
+    - name: shop-secrets
+      secret:
+        secretName: shop-secrets
+----
+<1> Each key of the Kubernetes secret becomes a file, here `/run/secrets/shop.api-token`.
+
+Local directory::
++
+[source,sh]
+----
+java -jar qalipsis.jar -c scenarios.secrets.directories=/etc/qalipsis/secrets,/run/secrets
+----
+======
+
+The values of the secrets are masked in the logs, the events and the reports, see xref:develop-scenarios/declarative-scenarios.adoc#_protection_of_the_secrets[Protection of the secrets].
