@@ -274,22 +274,9 @@ Do not write passwords or tokens in the scenario files: the expressions of a dec
 authorization: "Bearer {{ secret('shop.api-token') }}"
 ----
 
-A secret is searched in the following places, in this order:
+The secrets are provided to QALIPSIS when it starts, as configuration properties `qalipsis.secrets.<key>` or as files mounted by Docker and Kubernetes: see xref:up-and-running/configuration/provide-configuration.adoc#_providing_the_secrets[Providing the secrets]. The scenario is not loaded when a secret does not exist.
 
-. The configuration property `qalipsis.secrets.<key>`, for example the environment variable `QALIPSIS_SECRETS_SHOP_API_TOKEN`.
-. A file having the key as name, such as `/run/secrets/shop.api-token`, as mounted by Docker and Kubernetes. The line break at the end of the file is ignored.
-
-[cols="2,1,3", options="header"]
-|===
-| Property | Default | Description
-
-| `scenarios.secrets.directories`
-| `/run/secrets`
-| Directories of the files, separated by commas.
-|===
-
-The key only contains letters, digits, dots, hyphens and underscores. The scenario is not loaded when a secret does not exist.
-
+[#_protection_of_the_secrets]
 === Protection of the secrets
 
 * The values of the secrets used in the scenarios are replaced by `+******+` in the logs, the events, the reports and the error messages.
