@@ -1,12 +1,13 @@
 name: user-documentation
 title: User Documentation
 version: 0.19.x
+prerelease: true # Remove at the release of 0.19, so that it becomes the latest version.
 start_page: index.adoc
 asciidoc:
   attributes:
     source-language: asciidoc@
     table-caption: false
-    revnumber: latest
+    revnumber: 0.19
     tabs-sync-option: '' # Selects the same tab in all the groups of tabs having the same labels.
 nav:
 - modules/ROOT/nav.adoc
