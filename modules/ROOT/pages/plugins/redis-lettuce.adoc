@@ -1,7 +1,9 @@
 = Redis Lettuce plugin [.badge.oss]## ##[.badge.commercial]## ##[.badge.cloud]## ##
+:page-toclevels: 3
 
 == Overview
-The Redis Lettuce plugin connects QALIPSIS to https://redis.io/[Redis] using the https://lettuce.io/[Lettuce] Java client.
+
+The Redis Lettuce plugin connects QALIPSIS to https://redis.io/[Redis] with the https://lettuce.io/[Lettuce] Java client, to poll and save keys and Redis data structures, and to consume and produce Redis streams.
 
 Technology addressed::
 Redis: https://redis.io/[]
@@ -12,36 +14,388 @@ Dependency::
 Namespace in scenario::
 `redisLettuce()`
 
+Steps in YAML and JSON::
+`redisLettuce.pollScan`, `redisLettuce.pollSscan`, `redisLettuce.pollHscan`, `redisLettuce.pollZscan`, `redisLettuce.save`, `redisLettuce.streamsConsume`, `redisLettuce.streamsProduce`, defaults `redisLettuce`.
+
 Client library::
 Lettuce Core: refer to https://lettuce.io/[Lettuce].
 
-Model separation::
-* Core Redis (`poll*`, `save`) targets keys and Redis data structures.
-* Redis Streams (`streamsConsume`, `streamsProduce`) targets stream entries and consumer groups.
+Example scenarios combining the Redis steps are provided on https://github.com/qalipsis/qalipsis-examples/tree/master/Redis[GitHub].
+
+Each step below is described with its configuration, its output and its examples, in YAML or JSON and in Kotlin side by side. In a xref:develop-scenarios/declarative-scenarios.adoc[declarative scenario], the options are written as properties, whose values can be xref:develop-scenarios/declarative-scenarios.adoc#_expressions[expressions]. Select your format once in any example, and it applies to all of them.
+
+The defaults of the plugin are written once in the scenario and apply to all the following Redis Lettuce steps, which can still override them. They are described in <<_redis_lettuce_defaults>>.
 
 == Supported steps
 
-=== Core Redis examples
+=== Core Redis steps
 
-==== Poll step
-The `poll` family in the Redis Lettuce plugin periodically scans Redis and forwards new records.
+The core Redis steps target keys and Redis data structures: the poll steps periodically scan keys, sets, hashes or sorted sets, and the `save` step writes values, members of sets and sorted sets, and fields of hashes.
+
+==== Poll steps
+
+The poll steps periodically scan Redis with one of the commands `SCAN`, `SSCAN`, `HSCAN` or `ZSCAN`, and provide the records to the next steps.
 
 Ancestor::
 Scenario
 
 Functionality::
-Use exactly one scan flavor depending on the targeted Redis structure:
-* `pollScan`: key pattern scan (`SCAN`)
-* `pollSscan`: set scan (`SSCAN`)
-* `pollHscan`: hash scan (`HSCAN`)
-* `pollZscan`: sorted set scan (`ZSCAN`)
-
-Example (`pollSscan`)::
+* Use exactly one poll step for each scan, depending on the targeted Redis structure:
 +
+[cols="1,1,3", options="header"]
+|===
+| Step | Command | Scanned target and value of each record
+
+| `pollScan` | `SCAN` | Keys matching a pattern. The value is the name of a key.
+| `pollSscan` | `SSCAN` | Members of a set. The value is a member of the set.
+| `pollHscan` | `HSCAN` | Fields of a hash. The value has the name of the field as `first` and its value as `second`.
+| `pollZscan` | `ZSCAN` | Members of a sorted set. The value has the score as `first` and the member as `second`.
+|===
+* A poll step is a singleton step: it is executed once for all the minions and provides its records to them, see <<_poll_steps_configuration,Distribution of the records>>.
+* After each poll, the step waits for the poll delay before the next one.
+
+[[_poll_steps_configuration]]
+===== Configuration
+
+The options of the connection are set in `connection`, which is optional in Kotlin as in YAML and JSON: the <<_redis_lettuce_defaults,defaults>> are applied first, then `connection` overrides only the options it sets. Without defaults nor `connection`, the step connects to a single Redis node on `localhost:6379`. The same options of the connection apply to all the Redis Lettuce steps.
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Nodes*: Addresses of the Redis nodes, as `host:port`. For a `CLUSTER` connection, set all the relevant nodes. For a `SENTINEL` connection, set the nodes of the sentinels. +
+*Optional*, defaults to `localhost:6379`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  nodes: [ "redis-1:6379", "redis-2:6379" ]
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    nodes = listOf("redis-1:6379", "redis-2:6379")
+}
+----
+--
+======
+
+a| *Database*: Number of the logical database, between 0 and 16. +
+*Optional*, defaults to 0.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  database: 2
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    database = 2
+}
+----
+--
+======
+
+a| *Connection type*: Topology of the connection: `SINGLE`, `CLUSTER` or `SENTINEL`. +
+*Optional*, defaults to `SINGLE`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  redisConnectionType: CLUSTER
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    redisConnectionType = RedisConnectionType.CLUSTER
+}
+----
+--
+======
+
+a| *User*: Name of the user, to authenticate with the access control lists (ACL) of Redis 6 and later. +
+*Optional*, defaults to none.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  authUser: alice
+  authPassword: "{{ secret('redis-password') }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    authUser = "alice"
+    authPassword = redisPassword
+}
+----
+--
+======
+
+a| *Password*: Password to authenticate, with the user for the ACL, alone for the versions of Redis before 6. For a `SENTINEL` connection, the password is also used to authenticate with the sentinels. In YAML and JSON, preferably read it from a secret. +
+*Optional*, defaults to none.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  authPassword: "{{ secret('redis-password') }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    authPassword = redisPassword
+}
+----
+--
+======
+
+a| *Master identifier*: Identifier of the master monitored by the sentinels. See https://lettuce.io/core/release/reference/#sentinel.redis-discovery-using-redis-sentinel[Redis discovery using Redis Sentinel]. +
+*Required* for a `SENTINEL` connection, in the step or in the defaults; not used otherwise.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  nodes: [ "localhost:26379" ]
+  redisConnectionType: SENTINEL
+  masterId: mymaster
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    nodes = listOf("localhost:26379")
+    redisConnectionType = RedisConnectionType.SENTINEL
+    masterId = "mymaster"
+}
+----
+--
+======
+
+a| *Key or pattern*: Pattern of the keys to scan for `pollScan`, key of the set, hash or sorted set to scan for `pollSscan`, `pollHscan` and `pollZscan`. It must not be blank. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+keyOrPattern: "battery_state_*"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+keyOrPattern("battery_state_*")
+----
+--
+======
+
+a| *Poll delay*: Delay between the end of a poll and the start of the next one. In Kotlin, as a `Duration` or in milliseconds. +
+*Optional*, defaults to 10 seconds.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+pollDelay: 1s
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+pollDelay(Duration.ofSeconds(1))
+// or, in milliseconds
+pollDelay(1000L)
+----
+--
+======
+
+a| *Flatten*: Provides the records one by one to the next step, instead of the whole batch of each poll. +
+*Optional*, defaults to the whole batch.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+flatten: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+redisLettuce().pollScan { ... }.flatten()
+----
+--
+======
+
+a| *Distribution of the records*: How the records are provided to the minions: `UNICAST` (each record to a single minion), `BROADCAST` (each record to all the minions) or `LOOP` (all the records again and again to the minions). See xref:develop-scenarios/scenario.adoc#_data_distribution_from_the_singleton_step_to_the_load_minions[Data distribution from the singleton step to the load minions]. +
+*Optional*, defaults to `UNICAST` with an unlimited buffer.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+singleton: { type: BROADCAST, bufferSize: 100 }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+broadcast(bufferSize = 100)
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+The step provides a batch for each poll, with the polled records under `records` and the meters of the poll under `meters`: `timeToResult`, `pollCount` (number of scan iterations until the cursor is finished), `recordsCount` and `valuesBytesReceived`.
+
+Each record contains `recordOffset`, `recordTimestamp` (when QALIPSIS processed the record) and `value`, whose content depends on the step, see <<_poll_steps,Functionality>>. With `flatten`, the records are provided one by one.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - redisLettuce.pollSscan: # <1>
+      name: poll-sscan
+      connection: # <2>
+        nodes: [ "localhost:6379" ]
+        database: 0
+        redisConnectionType: SINGLE
+      keyOrPattern: battery-state-devices # <3>
+      pollDelay: 1s # <4>
+      monitoring: { events: true, meters: true }
+      flatten: true # <5>
+  - verify: input.value != '' # <6>
+----
+<1> Creates a poll step with the Redis command `SSCAN`.
+<2> Configures the Redis connection of this step.
+<3> Sets the key of the set to scan.
+<4> Waits one second between two polls.
+<5> Provides one record at a time instead of the whole batch.
+<6> Reads the member of the set from `input.value`.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
-redisLettuce().pollSscan {
-    name = "poll-sscan" <1>
+redisLettuce().pollSscan { <1>
+    name = "poll-sscan"
     connection { <2>
         nodes = listOf("localhost:6379")
         database = 0
@@ -54,36 +408,209 @@ redisLettuce().pollSscan {
         meters = true
     }
 }.flatten() <5>
+.verify { record -> <6>
+    assertThat(record.value).isNotEmpty()
+}
 ----
-<1> Create a poll step using the Redis `SSCAN` command.
-<2> Configure the Redis connection for this step.
-<3> Define the Redis key to scan for `SSCAN`.
-<4> Set the delay between two poll executions.
-<5> Emits one `RedisRecord<String>` at a time instead of batched `LettucePollResult<String>`.
+<1> Create a poll step with the Redis command `SSCAN`.
+<2> Configure the Redis connection of this step.
+<3> Set the key of the set to scan.
+<4> Wait one second between two polls.
+<5> Provide one `RedisRecord<String>` at a time instead of the whole `LettucePollResult<String>`.
+<6> Read the member of the set from `value`.
+--
+======
 
 Tips::
-* Use `pollScan` when you need wildcard key discovery.
-* Use `pollSscan`, `pollHscan`, or `pollZscan` when you target a known key of a specific Redis structure.
+* Use the poll steps with a join operator when you need to verify the values saved by your tested system in Redis.
+* Use `pollScan` when you need to discover keys with a wildcard pattern.
+* Use `pollSscan`, `pollHscan` or `pollZscan` when you target a known key of a specific Redis structure.
 
 Reference Documentation::
-Refer to https://redis.io/docs/[Redis] and https://lettuce.io/core/release/reference/[Lettuce] for command and topology details.
+Refer to https://redis.io/docs/[Redis] and https://lettuce.io/core/release/reference/[Lettuce] for the details of the commands and the topologies.
 
 ==== Save step
-The `save` step writes generated records to Redis.
+
+The `save` step writes records to Redis, with the command of each record.
 
 Ancestor::
 Step
 
 Functionality::
-For each incoming input, `records {}` generates one or more `LettuceSaveRecord` objects. The record type selects the Redis command.
+* For each input, the step creates one or more records from the input and the step context. The type of each record selects the Redis command: `SET` for a value, `SADD` for a member of a set, `HSET` for the fields of a hash and `ZADD` for a member of a sorted set.
+* The records are saved individually, and the input is forwarded to the next step with the result of the operation.
 
-Example::
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection to Redis, with the same options as the <<_poll_steps_configuration,poll steps>>. The <<_redis_lettuce_defaults,defaults>> are applied first, then `connection` overrides only the options it sets. +
+*Optional*, defaults to a single Redis node on `localhost:6379`.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+connection:
+  nodes: [ "localhost:6379" ]
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    nodes = listOf("localhost:6379")
+}
+----
+--
+======
+
+a| *Records*: Records to save for each input. +
+In YAML and JSON, each record has the following properties, whose values are templates using the variables `input` and `context`:
+
+* `type`: Redis command saving the record: `SET`, `SADD`, `HSET` or `ZADD`, case insensitive, defaults to `SET`.
+* `key`: key of the value, set, hash or sorted set, required.
+* `value`: value to set, member to add to the set or sorted set, or map of the fields of the hash for `HSET`, required.
+* `score`: score of the member, required for `ZADD` and only allowed for it.
+
+In Kotlin, a function receives the step context and the input, and returns the records: `ValueRecord` for `SET`, `SetRecord` for `SADD`, `HashRecord` for `HSET` and `SortedRecord` for `ZADD`. +
+*Required*, `records` or `forEach` in YAML and JSON.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+records:
+  - { key: "user-{{ input.id }}", value: "{{ input.name }}" }
+  - { type: SADD, key: users, value: "{{ input.name }}" }
+  - { type: HSET, key: "user-{{ input.id }}-profile", value: { name: "{{ input.name }}", color: "{{ input.color }}" } }
+  - { type: ZADD, key: scores, score: "{{ input.score }}", value: "{{ input.name }}" }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+records { stepContext, input ->
+    listOf(
+        ValueRecord("user-${input.id}", input.name),
+        SetRecord("users", input.name),
+        HashRecord("user-${input.id}-profile", mapOf("name" to input.name, "color" to input.color)),
+        SortedRecord("scores", input.score to input.name)
+    )
+}
+----
+--
+======
+
+a| *Records for each item*: In YAML and JSON, a record created for each item of the list returned by the expression `forEach`, instead of `records`. The item is available in the templates as the variable named by `as`, `item` by default. The record has the same properties as the items of `records`. In Kotlin, build the list of records in `records`. +
+*Optional*, instead of `records`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+forEach: input.users
+as: user
+record: { type: SADD, key: users, value: "{{ user.name }}" }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+records { _, input ->
+    input.users.map { user -> SetRecord("users", user.name) }
+}
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+The step forwards the input under `input`, the errors of the commands that failed under `sendingFailures`, and the meters of the execution under `meters`: `bytesToBeSent` and `sentBytes`.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - redisLettuce.save: # <1>
+      name: save
+      connection: # <2>
+        nodes: [ "localhost:6379" ]
+        database: 0
+        redisConnectionType: SINGLE
+      records: # <3>
+        - type: HSET
+          key: "battery:{{ input.deviceId }}"
+          value:
+            deviceId: "{{ input.deviceId }}"
+            batteryLevel: "{{ input.batteryLevel }}"
+            timestamp: "{{ input.timestamp }}"
+  - verify: input.sendingFailures.size() == 0 # <4>
+----
+<1> Creates a save step.
+<2> Configures the Redis connection of this step.
+<3> Builds an `HSET` record from the current input.
+<4> Verifies that all the commands succeeded.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 .redisLettuce()
-.save {
-    name = "save" <1>
+.save { <1>
+    name = "save"
     connection { <2>
         nodes = listOf("localhost:6379")
         database = 0
@@ -102,35 +629,287 @@ Example::
         )
     }
 }
+.verify { result -> <4>
+    assertThat(result.sendingFailures.orEmpty()).isEmpty()
+}
 ----
-<1> Create a save step.
-<2> Configure the Redis connection for this step.
-<3> Build `HSET` records (via `HashRecord`) from the current input.
+<1> Enter the Redis Lettuce namespace and create a save step.
+<2> Configure the Redis connection of this step.
+<3> Build an `HSET` record, with `HashRecord`, from the current input.
+<4> Verify that all the commands succeeded.
+--
+======
 
 Tips::
-* Use `ValueRecord` for `SET`, `SetRecord` for `SADD`, `HashRecord` for `HSET`, and `SortedRecord` for `ZADD`.
-* Use a `collect` step before `save` if you need to reduce command churn and write in larger logical batches.
+* The record type, as well as the key and the value, can depend on the context and on the input received from the previous step.
+* Use a `collect` step before `save` if you need to reduce the command churn and write in larger logical batches.
 
 Reference Documentation::
-Refer to https://redis.io/docs/[Redis] and https://lettuce.io/core/release/reference/[Lettuce] for command and topology details.
+Refer to https://redis.io/docs/[Redis] and https://lettuce.io/core/release/reference/[Lettuce] for the details of the commands and the topologies.
 
-=== Redis streams examples
+=== Redis Streams steps
 
-==== Consume step
-The `streamsConsume` step consumes records from a Redis stream using a consumer group.
+The Redis Streams steps target the entries of Redis streams: `streamsConsume` reads them in a consumer group, and `streamsProduce` adds them.
+
+==== Streams consume step
+
+The `streamsConsume` step consumes the entries of a Redis stream in a consumer group, and provides them to the next steps.
 
 Ancestor::
 Scenario
 
 Functionality::
-The step reads from a stream key and consumer group and can emit data as batches or single records.
+* When the consumer group does not exist yet, the step creates it, starting at the configured offset, and creates the stream if needed. An existing group goes on where it stopped.
+* The step runs as many consumers of the group as the configured concurrency. Each consumer acknowledges the entries as soon as it receives them. With a concurrency of 1, the entries are provided to the next step in the order of the stream.
+* The step is a singleton step: it is executed once for all the minions and provides its records to them.
 
-Example::
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection to Redis, with the same options as the <<_poll_steps_configuration,poll steps>>. The <<_redis_lettuce_defaults,defaults>> are applied first, then `connection` overrides only the options it sets. +
+*Optional*, defaults to a single Redis node on `localhost:6379`.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+connection:
+  nodes: [ "localhost:6379" ]
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    nodes = listOf("localhost:6379")
+}
+----
+--
+======
+
+a| *Stream key*: Key of the stream to consume. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+streamKey: battery-state-stream
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+streamKey("battery-state-stream")
+----
+--
+======
+
+a| *Consumer group*: Name of the consumer group. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+group: battery-consumers
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+group("battery-consumers")
+----
+--
+======
+
+a| *Offset*: Position where a new consumer group starts: `FROM_BEGINNING` (the first entry of the stream), `LAST_CONSUMED` or `LATEST` (only the entries added after the creation of the group). It is only used when the step creates the group. +
+*Optional*, defaults to `FROM_BEGINNING`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+offset: LATEST
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+offset(LettuceStreamsConsumerOffset.LATEST)
+----
+--
+======
+
+a| *Concurrency*: Number of concurrent consumers in the group, at least 1. +
+*Optional*, defaults to 1.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+concurrency: 3
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+concurrency(3)
+----
+--
+======
+
+a| *Flatten*: Provides the records one by one to the next step, instead of the whole batch received at once. +
+*Optional*, defaults to the whole batch.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+flatten: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+redisLettuce().streamsConsume { ... }.flatten()
+----
+--
+======
+
+a| *Distribution of the records*: How the records are provided to the minions. This step only supports `UNICAST`: each record goes to a single minion. You can set the size of the buffer and the idle timeout. See xref:develop-scenarios/scenario.adoc#_data_distribution_from_the_singleton_step_to_the_load_minions[Data distribution from the singleton step to the load minions]. +
+*Optional*, defaults to `UNICAST` with an unlimited buffer.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+singleton: { type: UNICAST, bufferSize: 100 }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+unicast(bufferSize = 100)
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+The step provides a batch with the consumed records under `records` and the counters `recordsCount` and `valuesBytesReceived` under `meters`.
+
+Each record contains `offset` (position of the record in QALIPSIS), `consumedTimestamp`, `id` (identifier of the entry in the stream), `streamKey` and `value`, the map of the fields of the entry. With `flatten`, the records are provided one by one.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - redisLettuce.streamsConsume: # <1>
+      name: consume
+      connection: # <2>
+        nodes: [ "localhost:6379" ]
+        database: 0
+        redisConnectionType: SINGLE
+      streamKey: battery-state-stream # <3>
+      group: battery-consumers # <4>
+      offset: FROM_BEGINNING # <5>
+      concurrency: 3 # <6>
+      flatten: true # <7>
+  - verify: input.value['deviceId'] != '' # <8>
+----
+<1> Creates a step consuming a stream.
+<2> Configures the Redis connection of this step.
+<3> Sets the stream to read.
+<4> Sets the name of the consumer group.
+<5> Starts from the beginning of the stream when the group is created.
+<6> Runs three concurrent consumers.
+<7> Provides one consumed record at a time.
+<8> Reads the fields of the entry from `input.value`.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
-redisLettuce().streamsConsume {
-    name = "consume" <1>
+redisLettuce().streamsConsume { <1>
+    name = "consume"
     connection { <2>
         nodes = listOf("localhost:6379")
         database = 0
@@ -141,266 +920,349 @@ redisLettuce().streamsConsume {
     offset(LettuceStreamsConsumerOffset.FROM_BEGINNING) <5>
     concurrency(3) <6>
 }.flatten() <7>
+.verify { record -> <8>
+    assertThat(record.value["deviceId"]).isNotNull()
+}
 ----
-<1> Create a stream consumer step.
-<2> Configure the Redis connection for this step.
-<3> Define the stream to read.
-<4> Define the consumer group name.
-<5> Start from the beginning when no known state exists for the group.
-<6> Run three concurrent stream consumers.
-<7> Emits one `LettuceStreamsConsumedRecord` at a time.
+<1> Create a step consuming a stream.
+<2> Configure the Redis connection of this step.
+<3> Set the stream to read.
+<4> Set the name of the consumer group.
+<5> Start from the beginning of the stream when the group is created.
+<6> Run three concurrent consumers.
+<7> Provide one `LettuceStreamsConsumedRecord` at a time.
+<8> Read the fields of the entry from `value`.
+--
+======
 
 Tip::
-Use `offset(LettuceStreamsConsumerOffset.LAST_CONSUMED)` when you want an existing group to continue after the last record delivered to it, and `LATEST` when you only want new records. With `LAST_CONSUMED`, a group that does not exist yet is created at the end of the stream, as with `LATEST`.
+Use `LATEST` when the group should only receive the entries added after it is created. To consume a stream again from its beginning, use a new group name: an existing group goes on where it stopped, whatever the offset.
 
 Reference Documentation::
-Refer to https://redis.io/docs/[Redis] and https://lettuce.io/core/release/reference/[Lettuce] for stream and topology details.
+Refer to https://redis.io/docs/[Redis] and https://lettuce.io/core/release/reference/[Lettuce] for the details of the streams and the topologies.
 
-== Configuration
+==== Streams produce step
 
-=== DSL configuration
+The `streamsProduce` step adds entries to Redis streams.
 
-[cols="1,4" options="header"]
+Ancestor::
+Step
+
+Functionality::
+* For each input, the step creates one or more entries from the input and the step context, each with the key of its stream and the map of its fields.
+* The input is forwarded to the next step with the result of the operation.
+
+===== Configuration
+
+[cols="1", options="header"]
 |===
-| *Property*
-| *Description*
+| Option
 
-| `connection`
-a| Configures Redis connection parameters at the step level. +
-*Applicable Steps:* Poll, Save, Consume, Produce +
-*Optional/Required:* Optional (defaults can be used) +
-*Data Type:* Lambda with receiver `RedisConnectionConfiguration` +
-*Default Value:* `nodes = listOf("localhost:6379")`, `database = 0`, `redisConnectionType = SINGLE`, `authUser = ""`, `authPassword = ""`, `masterId = ""` +
+a| *Connection*: Connection to Redis, with the same options as the <<_poll_steps_configuration,poll steps>>. The <<_redis_lettuce_defaults,defaults>> are applied first, then `connection` overrides only the options it sets. +
+*Optional*, defaults to a single Redis node on `localhost:6379`.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  nodes: [ "localhost:6379" ]
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
 connection {
     nodes = listOf("localhost:6379")
-    database = 0
-    redisConnectionType = RedisConnectionType.SINGLE
-    authUser = ""
-    authPassword = ""
 }
 ----
+--
+======
 
-| `connection.nodes`
-a| Redis node addresses formatted as `host:port`. For `CLUSTER`, provide all relevant nodes; for `SENTINEL`, provide sentinel nodes. +
-*Applicable Steps:* Poll, Save, Consume, Produce +
-*Optional/Required:* Optional +
-*Data Type:* `List<String>` +
-*Default Value:* `listOf("localhost:6379")` +
+a| *Records*: Entries to add for each input. +
+In YAML and JSON, each entry has the properties `key` (key of the stream) and `value` (map of the fields of the entry), both required templates using the variables `input` and `context`. +
+In Kotlin, a function receives the step context and the input, and returns a list of `LettuceStreamsProduceRecord`. +
+*Required*, `records` or `forEach` in YAML and JSON.
 
-| `connection.database`
-a| Redis logical database index. +
-*Applicable Steps:* Poll, Save, Consume, Produce +
-*Optional/Required:* Optional +
-*Data Type:* `Int` +
-*Default Value:* `0` +
-
-| `connection.redisConnectionType`
-a| Redis connection topology. +
-*Applicable Steps:* Poll, Save, Consume, Produce +
-*Optional/Required:* Optional +
-*Data Type:* `RedisConnectionType` (enum) one of `SINGLE`, `CLUSTER`, `SENTINEL` +
-*Default Value:* `SINGLE` +
-
-| `connection.authUser`
-a| Username for ACL-based authentication (Redis 6+). +
-*Applicable Steps:* Poll, Save, Consume, Produce +
-*Optional/Required:* Optional +
-*Data Type:* `String` +
-*Default Value:* `""` +
-
-| `connection.authPassword`
-a| Password for authenticated connections. For `SENTINEL`, this value is also used when configuring sentinel authentication. +
-*Applicable Steps:* Poll, Save, Consume, Produce +
-*Optional/Required:* Optional +
-*Data Type:* `String` +
-*Default Value:* `""` +
-
-| `connection.masterId`
-a| Redis Sentinel master identifier. Required when `connection.redisConnectionType = SENTINEL`. +
-*Applicable Steps:* Poll, Save, Consume, Produce +
-*Optional/Required:* Optional in general, required for `SENTINEL` +
-*Data Type:* `String` +
-*Default Value:* `""` +
-
-.Example (`SENTINEL`)
-[source,kotlin]
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
 ----
-connection {
-    nodes = listOf("localhost:26379")
-    redisConnectionType = RedisConnectionType.SENTINEL
-    masterId = "mymaster"
-}
+records:
+  - key: battery-state-stream
+    value: { deviceId: "{{ input.deviceId }}", batteryLevel: "{{ input.batteryLevel }}" }
 ----
+--
 
-|===
-
-=== Core Redis model properties (Poll/Save)
-
-[cols="1,4" options="header"]
-|===
-| *Property*
-| *Description*
-
-| `keyOrPattern`
-a| Defines the target scanned by polling. +
-For `pollScan`, this is a key pattern. +
-For `pollSscan`, `pollHscan`, and `pollZscan`, this is the key to scan. +
-*Applicable Step:* Poll +
-*Optional/Required:* Required (`@NotBlank`) +
-*Data Type:* `String` +
-*Default Value:* `""` +
-
-.Example
-[source,kotlin]
-----
-keyOrPattern("battery_state_*")
-----
-
-| `pollDelay`
-a| Delay between two poll executions. +
-*Applicable Step:* Poll +
-*Optional/Required:* Optional (`@PositiveOrZeroDuration`) +
-*Data Type:* Function overload accepting `Duration` or `Long` +
-*Default Value:* `Duration.ofSeconds(10)` +
-
-.Example
-[source,kotlin]
-----
-pollDelay(Duration.ofSeconds(1))
-// or
-pollDelay(1000L)
-----
-
-| `records`
-a| Generates records to persist for each incoming input. +
-Supported record types: `ValueRecord` (`SET`), `SetRecord` (`SADD`), `HashRecord` (`HSET`), `SortedRecord` (`ZADD`). +
-*Applicable Step:* Save +
-*Optional/Required:* Required to effectively write data +
-*Data Type:* Lambda which takes the stepContext and the input and returns a list of `LettuceSaveRecord` +
-*Default Value:* `{ _, _ -> emptyList() }` +
-
-.Example
-[source,kotlin]
-----
-records { stepContext, input ->
-    listOf(
-        ValueRecord("device:42", "ok"),
-        SetRecord("devices", "device:42"),
-        HashRecord("device:42:state", mapOf("batteryLevel" to "98")),
-        SortedRecord("device:42:history", 1712520900.0 to "98")
-    )
-}
-----
-
-|===
-
-=== Redis streams model properties (Consume/Produce)
-
-[cols="1,4" options="header"]
-|===
-| *Property*
-| *Description*
-
-| `streamKey`
-a| Name of the Redis stream to consume from. +
-*Applicable Step:* Consume +
-*Optional/Required:* Required (`@NotBlank`) +
-*Data Type:* `String` +
-*Default Value:* `""` +
-
-.Example
-[source,kotlin]
-----
-streamKey("battery-state-stream")
-----
-
-| `group`
-a| Redis consumer group name used by the consume step. +
-*Applicable Step:* Consume +
-*Optional/Required:* Required (`@NotBlank`) +
-*Data Type:* `String` +
-*Default Value:* `""` +
-
-.Example
-[source,kotlin]
-----
-group("battery-consumers")
-----
-
-| `offset`
-a| Offset strategy used when the consumer group state is not yet known. +
-*Applicable Step:* Consume +
-*Optional/Required:* Optional +
-*Data Type:* Function call `offset(strategy)` where `strategy` is one of `LettuceStreamsConsumerOffset.FROM_BEGINNING`, `LettuceStreamsConsumerOffset.LAST_CONSUMED`, or `LettuceStreamsConsumerOffset.LATEST` +
-*Default Value:* `FROM_BEGINNING` +
-
-.Example
-[source,kotlin]
-----
-offset(LettuceStreamsConsumerOffset.FROM_BEGINNING)
-----
-
-| `concurrency`
-a| Number of concurrent consumers attached to the same stream/group. Must be a positive integer. +
-*Applicable Step:* Consume +
-*Optional/Required:* Optional +
-*Data Type:* `Int` +
-*Default Value:* `1` +
-
-.Example
-[source,kotlin]
-----
-concurrency(5)
-----
-
-| `records`
-a| Generates stream entries to publish for each incoming input. +
-Each `LettuceStreamsProduceRecord` contains the destination stream key and the map payload. +
-*Applicable Step:* Produce +
-*Optional/Required:* Required to effectively publish data +
-*Data Type:* Lambda which takes the stepContext and the input and returns a list of `LettuceStreamsProduceRecord`. +
-*Default Value:* `{ _, _ -> emptyList() }` +
-
-.Example
+Kotlin::
++
+--
 [source,kotlin]
 ----
 records { stepContext, input ->
     listOf(
         LettuceStreamsProduceRecord(
             key = "battery-state-stream",
-            value = mapOf(
-                "deviceId" to "device-42",
-                "batteryLevel" to "98",
-                "timestamp" to "1712520900"
-            )
+            value = mapOf("deviceId" to input.deviceId, "batteryLevel" to input.batteryLevel.toString())
         )
     )
 }
 ----
+--
+======
 
+a| *Records for each item*: In YAML and JSON, an entry created for each item of the list returned by the expression `forEach`, instead of `records`. The item is available in the templates as the variable named by `as`, `item` by default. The entry has the same properties as the items of `records`. In Kotlin, build the list of entries in `records`. +
+*Optional*, instead of `records`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+forEach: input.orders
+as: order
+record: { key: orders, value: { id: "{{ order.id }}", status: "{{ order.status }}" } }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+records { _, input ->
+    input.orders.map { order ->
+        LettuceStreamsProduceRecord("orders", mapOf("id" to order.id, "status" to order.status))
+    }
+}
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
 |===
 
-=== Shared defaults for Redis Lettuce steps
-You can define defaults once in the scenario section or just after, and let all following Redis Lettuce steps inherit them.
+===== Output
 
+The step forwards the input under `input`, the errors of the commands that failed under `sendingFailures`, and the meters of the execution under `meters`: `bytesToBeSent` and `sentBytes`.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - redisLettuce.streamsProduce: # <1>
+      name: producer
+      connection: { nodes: [ "localhost:6379" ] } # <2>
+      records: # <3>
+        - key: battery-state-stream
+          value:
+            deviceId: "{{ input.deviceId }}"
+            timestamp: "{{ input.timestamp }}"
+            batteryLevel: "{{ input.batteryLevel }}"
+  - verify: input.meters.sentBytes > 0 # <4>
+----
+<1> Creates a step adding entries to a stream.
+<2> Configures the Redis connection of this step.
+<3> Builds an entry of the stream `battery-state-stream` from the current input.
+<4> Reads the meters of the execution.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.redisLettuce()
+.streamsProduce { <1>
+    name = "producer"
+    connection { <2>
+        nodes = listOf("localhost:6379")
+    }
+    records { _, input -> <3>
+        listOf(
+            LettuceStreamsProduceRecord(
+                key = "battery-state-stream",
+                value = mapOf(
+                    "deviceId" to input.deviceId,
+                    "timestamp" to input.timestamp.epochSecond.toString(),
+                    "batteryLevel" to input.batteryLevel.toString()
+                )
+            )
+        )
+    }
+}
+.verify { result -> <4>
+    assertThat(result.meters.sentBytes).isGreaterThan(0)
+}
+----
+<1> Enter the Redis Lettuce namespace and create a step adding entries to a stream.
+<2> Configure the Redis connection of this step.
+<3> Build an entry of the stream `battery-state-stream` from the current input.
+<4> Read the meters of the execution.
+--
+======
+
+Reference Documentation::
+Refer to https://redis.io/docs/[Redis] and https://lettuce.io/core/release/reference/[Lettuce] for the details of the streams and the topologies.
+
+==== Redis Lettuce defaults
+
+The defaults apply to all the Redis Lettuce steps of both families: the poll steps, `save`, `streamsConsume` and `streamsProduce`. They are written once in the scenario, before the steps that use them, and the steps can still override them. When a step is created, the defaults are applied first, then the options of the step override them option by option: a `connection` in the step only replaces the options of the connection that it sets.
+
+In Kotlin, you can also call `defaults` on a step, such as `.redisLettuce().defaults { ... }`: the options are then merged into the existing defaults, for the steps created after it.
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection of the Redis Lettuce steps, with the same options as their `connection`, described in the <<_poll_steps_configuration,poll steps>>. With a `SENTINEL` connection, the master identifier can be set in the defaults. +
+*Optional*, defaults to a single Redis node on `localhost:6379`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  nodes: [ "localhost:6379" ]
+  authPassword: "{{ secret('redis-password') }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    nodes = listOf("localhost:6379")
+    authPassword = redisPassword
+}
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by all the Redis Lettuce steps. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring {
+    events = true
+    meters = true
+}
+----
+--
+======
+|===
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+scenario:
+  name: my-scenario
+  defaults:
+    redisLettuce:
+      connection: # <1>
+        nodes: [ "{{ config('redis.nodes') }}" ]
+        authPassword: "{{ secret('redis-password') }}"
+      monitoring: { events: false, meters: true } # <2>
+load:
+  - redisLettuce.pollHscan:
+      keyOrPattern: hscan-test # <3>
+      connection: { database: 1 } # <4>
+      flatten: true
+----
+<1> Connection of all the Redis Lettuce steps.
+<2> Monitoring of all the Redis Lettuce steps.
+<3> The step uses the connection and the monitoring of the defaults.
+<4> The step only changes the database, the nodes and the password of the defaults being kept.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 scenario {
-  redisLettuce().defaults { <1>
-    connection {
+  redisLettuce().defaults {
+    connection { <1>
       nodes = listOf("localhost:6379")
-      database = 0
-      redisConnectionType = RedisConnectionType.SINGLE
+      authPassword = redisPassword
     }
-    monitoring {
-      events = true
+    monitoring { <2>
+      events = false
       meters = true
     }
   }
 }
+// ...
+redisLettuce().pollHscan {
+    keyOrPattern("hscan-test") <3>
+    connection { database = 1 } <4>
+}.flatten()
 ----
-<1> Defaults are applied to subsequent Redis Lettuce steps in the same scenario. Individual steps can still override values.
+<1> Connection of all the Redis Lettuce steps.
+<2> Monitoring of all the Redis Lettuce steps.
+<3> The step uses the connection and the monitoring of the defaults.
+<4> The step only changes the database, the nodes and the password of the defaults being kept.
+--
+======

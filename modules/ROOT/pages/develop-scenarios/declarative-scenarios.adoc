@@ -10,7 +10,7 @@ This page only describes the rules specific to the files. The configuration and 
 
 [IMPORTANT]
 ====
-The version 0.19 is in development. All the xref:develop-scenarios/steps.adoc[steps of QALIPSIS] are available, but the ones of the plugins are not supported yet.
+The version 0.19 is in development. All the xref:develop-scenarios/steps.adoc[steps of QALIPSIS] are available, as well as the steps of the plugins listed in <<_steps_of_the_plugins>>.
 ====
 
 == A first example
@@ -302,6 +302,43 @@ The secrets shorter than 4 characters are not masked, because they would match t
 
 The masking is a last protection: do not write secrets on purpose in the logs or the events.
 ====
+
+== Steps of the plugins
+
+The steps of the plugins have the type `<namespace>.<step>`, for example `kafka.consume` or `netty.http`. Add the dependency of the plugin to your project, as for a Kotlin scenario: its steps are then available in the files.
+
+The following plugins support the declarative scenarios: xref:plugins/cassandra.adoc[Cassandra], xref:plugins/elasticsearch.adoc[Elasticsearch], xref:plugins/graphite.adoc[Graphite], xref:plugins/influxdb.adoc[InfluxDB], xref:plugins/jackson.adoc[Jackson], xref:plugins/jakarta-ee.adoc[Jakarta EE Messaging], xref:plugins/jms.adoc[JMS], xref:plugins/kafka.adoc[Kafka], xref:plugins/mongodb.adoc[MongoDB], xref:plugins/netty.adoc[Netty], xref:plugins/rabbitmq.adoc[RabbitMQ], xref:plugins/redis-lettuce.adoc[Redis Lettuce] and xref:plugins/sql.adoc[SQL]. Each page describes the properties of the steps in YAML and JSON.
+
+The options shared by all the steps of a plugin, such as the address of a server, can be written once in `scenario.defaults`, under the namespace of the plugin. The steps can still override them:
+
+[source,yaml]
+----
+scenario:
+  name: orders
+  defaults:
+    kafka:
+      bootstrap: "{{ config('kafka.bootstrap') }}"
+load:
+  - kafka.consume:
+      topics: [ orders ]
+      groupId: orders-group
+      flatten: true
+----
+
+The steps that send or save records, such as the producers, accept either a literal list in `records`, or a single `record` created for each item of the list returned by the expression `forEach`. The variable of the item is named with `as`, and defaults to `item`:
+
+[source,yaml]
+----
+  - kafka.produce:
+      forEach: input.orders
+      as: order
+      record:
+        topic: orders
+        key: "{{ order.id }}"
+        value: "{{ order }}"
+----
+
+The steps able to publish events and meters accept the option `monitoring`, for example `monitoring: { events: true, meters: true }`.
 
 == Reusing a part of a file
 

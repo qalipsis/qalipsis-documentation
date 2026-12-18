@@ -1,35 +1,301 @@
 = Jakarta EE plugin [.badge.oss]## ##[.badge.commercial]## ##[.badge.cloud]## ##
+:page-toclevels: 3
 
 == Overview
 
-The Jakarta EE plugin connects QALIPSIS to a messaging platform that supports https://jakarta.ee/specifications/messaging/[Jakarta EE Messaging].
+The Jakarta EE plugin connects QALIPSIS to a messaging platform that supports https://jakarta.ee/specifications/messaging/[Jakarta EE Messaging], with the `jakarta.jms` API. For the brokers only supporting the `javax.jms` API, use the xref:plugins/jms.adoc[JMS plugin].
 
 Technology addressed::
-https://jakarta.ee/specifications/messaging/[Jakarta EE Messaging] and the products compliant with it, including Apache ActiveMQ, IBM MQ, and any other JMS 3.x-compliant broker.
+https://jakarta.ee/specifications/messaging/[Jakarta EE Messaging] and the products compliant with it, including Apache ActiveMQ, ActiveMQ Artemis, IBM MQ, Amazon SQS and the brokers supporting AMQP 1.0.
 
 Dependency::
 `io.qalipsis.plugin:qalipsis-plugin-jakarta-ee-messaging`
 
 Namespace in scenario::
-`.jakarta()`
+`jakarta()`
+
+Steps in YAML and JSON::
+`jakarta.consume`, `jakarta.produce`, defaults `jakarta`.
 
 Client library::
-Refer to https://jakarta.ee/[Jakarta EE]. Use the client library provided by your JMS broker (for example, `activemq-client` for Apache ActiveMQ).
+Refer to https://jakarta.ee/[Jakarta EE]. The connections are created by the client library of your broker, for example `activemq-client-jakarta` for Apache ActiveMQ, see <<_connection_to_the_broker>>.
+
+Example scenarios using a combination of the Jakarta EE steps are provided on https://github.com/qalipsis/qalipsis-examples/tree/main/jakarta-ee-messaging[GitHub].
+
+Each step below is described with its configuration, its output and its examples, in YAML or JSON and in Kotlin side by side. In a xref:develop-scenarios/declarative-scenarios.adoc[declarative scenario], the options are written as properties, whose values can be xref:develop-scenarios/declarative-scenarios.adoc#_expressions[expressions]. Select your format once in any example, and it applies to all of them.
+
+The defaults of the plugin are written once in the scenario and apply to the following steps, which can still override them. They are described in the <<_jakarta_ee_defaults,Jakarta EE defaults>>.
 
 == Supported steps
 
-=== Consume step
+=== Jakarta EE messaging steps
 
-The `consume` step polls messages from a queue or topic on a Jakarta EE-compatible broker. It is created once as a singleton reader and delivers each deserialized message individually to the next step in the scenario.
+The Jakarta EE messaging steps exchange messages with a broker: `consume` receives the messages of queues or topics, and `produce` sends messages to queues or topics. They connect to the broker with the client library of your broker.
+
+==== Consume step
+
+The `consume` step receives the messages of queues or topics on a Jakarta EE compatible broker, and forwards each of them to the next step.
 
 Ancestor::
 Scenario
 
 Functionality::
-The `consume` step creates a singleton JMS listener. On each execution, it reads one message from the configured queue or topic, deserializes the body using the configured `JakartaDeserializer`, and forwards a `JakartaConsumerResult` to the next step. Only queues or topics can be configured at a time — calling `queues()` clears any configured topics, and vice versa.
+* The `consume` step is created once, as a singleton reader. When it starts, it opens a connection to the broker, creates a session with it, and a consumer for each queue or topic.
+* The step sets the client ID of its connection to `qalipsis-jakarta-ee-messaging-queue-consumer-<step name>`, or `qalipsis-jakarta-ee-messaging-topic-consumer-<step name>` for the topics.
+* Each received message is converted with the deserializer, wrapped in a `JakartaConsumerResult`, then provided to a single minion.
+* The step consumes either queues or topics, but not both: calling `queues()` clears the configured topics, and vice versa.
 
-Example::
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection to the broker. In YAML and JSON, an object whose `provider` selects the client library of your broker, see <<_connection_to_the_broker>>. The property `clientId` is not accepted, because the step sets the client ID of its connection. In Kotlin, a function creating a `jakarta.jms.QueueConnection` to consume queues, or a `jakarta.jms.TopicConnection` to consume topics, called once when the step starts. Do not set the client ID of the connection: the step sets it. `queueConnection` and `topicConnection` are exclusive: the latest one replaces the other. +
+*Required*, unless set in the <<_jakarta_ee_defaults,defaults>>.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+connection:
+  provider: activemq
+  url: tcp://localhost:61616
+  username: qalipsis_user
+  password: "{{ secret('jakarta.password') }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+// org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory
+queueConnection {
+    ActiveMQConnectionFactory("tcp://localhost:61616", "qalipsis_user", "qalipsis_password")
+        .createQueueConnection()
+}
+// or, to consume topics:
+topicConnection {
+    ActiveMQConnectionFactory("tcp://localhost:61616", "qalipsis_user", "qalipsis_password")
+        .createTopicConnection()
+}
+----
+--
+======
+
+a| *Queues*: Names of the queues to consume, for point-to-point messaging, with a queue connection. Exclusive with the topics: in Kotlin, `queues` clears the topics. +
+*Required*, or the topics.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+queues: [ battery_state ]
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+queues("battery_state")
+----
+--
+======
+
+a| *Topics*: Names of the topics to subscribe to, for publish-subscribe messaging, with a topic connection. Exclusive with the queues: in Kotlin, `topics` clears the queues. The provider `sqs` does not support the topics. +
+*Required*, or the queues.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+topics: [ battery_state ]
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+topics("battery_state")
+----
+--
+======
+
+a| *Session*: Session created with the connection, see the official documentation of Jakarta EE Messaging for more explanation. In YAML and JSON: +
+`transacted`: whether the session is transacted, defaults to `false`. +
+`acknowledgeMode`: acknowledgement of a non-transacted session, `AUTO_ACKNOWLEDGE`, `CLIENT_ACKNOWLEDGE` or `DUPS_OK_ACKNOWLEDGE`, defaults to `AUTO_ACKNOWLEDGE`. +
+In Kotlin, a function receiving the `Connection` and returning the `Session`. +
+*Optional*, defaults to `connection.createSession()`, a non-transacted session with `AUTO_ACKNOWLEDGE`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+session: { transacted: false, acknowledgeMode: DUPS_OK_ACKNOWLEDGE }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+session { connection ->
+    connection.createSession(false, Session.DUPS_OK_ACKNOWLEDGE)
+}
+----
+--
+======
+
+a| *Deserialization*: Conversion of the content of each message, a `TextMessage` or a `BytesMessage`. In YAML and JSON: `string` (UTF-8 text), `bytes` (content unchanged), `json` (maps, lists and values), `jsonNode` (Jackson tree), or the qualified name of a class implementing `io.qalipsis.plugins.jakarta.JakartaDeserializer` and having a constructor without argument. In Kotlin, `deserialize` follows the configuration block of the step, outside of it, with an instance of `JakartaDeserializer`, its class or its qualified name. A class or a qualified name requires a constructor without argument. `JakartaJsonDeserializer` converts the JSON content into the given class, and accepts a configuration of its Jackson mapper. +
+*Optional*, defaults to a UTF-8 text (`JakartaStringDeserializer`). The other types of messages are refused by the provided deserializers.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+deserialize: json
+----
+or
+[source,yaml]
+----
+deserialize: com.acme.BatteryStateDeserializer
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.jakarta().consume { ... }
+.deserialize(JakartaJsonDeserializer(targetClass = BatteryState::class))
+
+// With a class or a qualified name, having a constructor without argument:
+.deserialize(JakartaStringDeserializer::class)
+.deserialize<String>("io.qalipsis.plugins.jakarta.deserializer.JakartaStringDeserializer")
+----
+--
+======
+
+a| *Distribution to the minions*: Each consumed message is provided to a single minion (unicast). In Kotlin, `unicast` sets the size of the buffer keeping the messages until the minions ask for them, and the idle timeout of the subscriptions. Refer to xref:plugins/plugins.adoc#singletonconfiguration-parameters[SingletonConfiguration parameters] for details on strategies and examples of usage. In YAML and JSON, this option is not available yet. +
+*Optional*, defaults to an unlimited buffer without idle timeout.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+unicast(bufferSize = 100, idleTimeout = Duration.ofSeconds(10))
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step, such as the count of the consumed records and bytes. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+In YAML and JSON, `jakarta.consume` is the first step of a chain.
+
+===== Output
+
+The step forwards one `JakartaConsumerResult` for each message: the consumed record under `record` and the meters under `meters`.
+
+* `record.value`: the deserialized content of the message.
+* `record.destination`: the `jakarta.jms.Destination` from which the message was received.
+* `record.offset`: position of the message among the ones consumed by the step.
+* `record.messageId`: the JMS message ID assigned by the broker.
+* `record.correlationId`: the JMS correlation ID, if set.
+* `record.priority`: the JMS priority of the message, from 0 to 9.
+* `record.expiration`: the expiration time of the message.
+* `record.deliveredTime`: the delivery time of the message.
+* `record.timestamp`: the time at which the message was handed to the broker.
+* `meters.consumedBytes`: size of the content of a `TextMessage` or a `BytesMessage`.
+
+The headers are null when the client library does not provide them. The times are in milliseconds since the Unix epoch.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - jakarta.consume: # <1>
+      connection: # <2>
+        provider: activemq
+        url: tcp://localhost:61616
+        username: qalipsis_user
+        password: "{{ secret('jakarta.password') }}" # <3>
+      queues: [ battery_state ] # <4>
+      session: { transacted: false, acknowledgeMode: AUTO_ACKNOWLEDGE } # <5>
+      deserialize: json # <6>
+  - map: input.record.value # <7>
+----
+<1> Configures the consume step, as first step of a chain.
+<2> Declares the connection to the broker, see <<_connection_to_the_broker>>.
+<3> Reads the password from a secret: a password cannot be written in the scenario.
+<4> Declares the queue name to poll messages from, exclusive with `topics`.
+<5> Optionally overrides the default session; here, non-transacted mode with `AUTO_ACKNOWLEDGE` is set explicitly.
+<6> Decodes the JSON content of each message as maps, lists and values.
+<7> Reads the deserialized value from `input.record.value`.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 .jakarta().consume { <1>
@@ -52,35 +318,248 @@ Example::
 ----
 <1> Enter the Jakarta EE namespace and open the `consume` configuration block.
 <2> Declare the queue name to poll messages from.
-<3> Provide the factory that creates the `QueueConnection` to the broker.
+<3> Provide the factory that creates the `QueueConnection` to the broker, here the one of ActiveMQ Artemis.
 <4> Optionally override the default session; here, non-transacted mode with `AUTO_ACKNOWLEDGE` is set explicitly.
 <5> Close the `consume` configuration block. `.deserialize()` must be chained here, outside the block.
 <6> Decode each incoming JMS message body into a `BatteryState` instance using the JSON deserializer.
 <7> Extract the deserialized value from `JakartaConsumerResult` and forward it to the next step.
+--
+======
 
 //-
+
 Tips::
-* Use `queues()` + `queueConnection {}` for point-to-point messaging; use `topics()` + `topicConnection {}` for publish-subscribe.
-* Calling `queues()` automatically clears any configured topics, and calling `topics()` automatically clears any configured queues.
+* Use `queues()` and `queueConnection {}` for point-to-point messaging; use `topics()` and `topicConnection {}` for publish-subscribe.
 * Pair the `consume` step with `.innerJoin()` to correlate consumed messages with data produced by a parallel branch.
 * If the default `JakartaStringDeserializer` is sufficient (plain text or raw UTF-8 bytes), `.deserialize()` may be omitted.
 
 //-
+
 Reference Documentation::
 Refer to the https://jakarta.ee/resources/#documentation[Jakarta EE] documentation for further parameter and configuration information.
 
-=== Produce step
+==== Produce step
 
-The `produce` step sends a list of `JakartaProducerRecord` instances to queues or topics on a Jakarta EE-compatible broker. After sending, it forwards the original step input downstream wrapped in a `JakartaProducerResult`.
+The `produce` step sends a list of messages to queues or topics on a Jakarta EE compatible broker, for each input it receives. After sending, it forwards the input of the step, wrapped in a `JakartaProducerResult`.
 
 Ancestor::
 Step
 
 Functionality::
-On each execution, the `records` lambda is invoked with the current step context and the upstream input to build the list of records to send. Each record is converted to the appropriate JMS `Message` subtype based on its `messageType` field and dispatched to the configured destination. The original input is always preserved in `JakartaProducerResult.input`.
+* When it starts, the `produce` step opens a connection to the broker, and starts the producers, each in its own thread and with its own session.
+* On each execution, the records are built from the step context and the input. Each record is converted into the JMS `Message` of its type, and sent to its destination by the next available producer.
+* The step waits until all the messages of the execution are sent. When a message cannot be sent, the step fails once all the other ones are processed.
+* All the providers can produce messages. When the client library refuses the asynchronous sending, as the ones of ActiveMQ and Amazon SQS do, the messages are sent synchronously and a single INFO line is logged.
 
-Example::
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection to the broker. In YAML and JSON, an object whose `provider` selects the client library of your broker, see <<_connection_to_the_broker>>. In Kotlin, a function creating a `jakarta.jms.Connection`, called once when the step starts. +
+*Required*, unless set in the <<_jakarta_ee_defaults,defaults>>.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+connection:
+  provider: activemq
+  url: tcp://localhost:61616
+  username: qalipsis_user
+  password: "{{ secret('jakarta.password') }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    ActiveMQConnectionFactory("tcp://localhost:61616")
+        .createConnection("qalipsis_user", "qalipsis_password")
+}
+----
+--
+======
+
+a| *Session*: Session created by each producer with the connection, with the same options as the session of the `consume` step. +
+*Optional*, defaults to `connection.createSession()`, a non-transacted session with `AUTO_ACKNOWLEDGE`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+session: { transacted: false, acknowledgeMode: AUTO_ACKNOWLEDGE }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+session { connection ->
+    connection.createSession(false, Session.AUTO_ACKNOWLEDGE)
+}
+----
+--
+======
+
+a| *Records*: Messages to send for each input. +
+*Required*. In YAML and JSON: `records`, or `forEach` and `record`. +
+In Kotlin, a function of the step context and the input, returning a list of `JakartaProducerRecord`, each with: +
+`destination`: `Queue(name = "...")` to send to a queue, or `Topic(name = "...")` to publish to a topic, from the package `io.qalipsis.plugins.jakarta.destination`, required. +
+`messageType`: `TEXT` (the value is a `String`), `BYTES` (a `ByteArray`), `OBJECT` (a `Serializable`) or `AUTO`, defaults to `AUTO`. With `AUTO`, the type is inferred from the value: a `String` is sent as a `TextMessage`, a `ByteArray` as a `BytesMessage`, and any other `Serializable` value as an `ObjectMessage`. +
+`value`: the content of the message, required. +
+In YAML and JSON, each message has: +
+`queue` or `topic`: name of the destination, exactly one of them. The provider `sqs` does not support the topics. +
+`type`: `TEXT`, `BYTES` or `OBJECT`. Without `type`, bytes are sent as a `BYTES` message, a text as a `TEXT` message, and any other value as a `TEXT` message containing JSON. With `TEXT` or `BYTES`, a value that is not a text is sent as JSON. With `OBJECT`, the maps and lists are sent as serializable collections. +
+`value`: the content of the message, required. +
+`forEach` is an expression returning a list, and `record` the message created for each item, with the same properties as the items of `records`. The item is named with `as`, which defaults to `item`. +
+The properties of the messages are templates that can use the variables `input` and `context`, and the item of `forEach`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+records:
+  - queue: battery_state
+    type: BYTES
+    value: "{{ input }}"
+----
+or, for each item of a list:
+[source,yaml]
+----
+forEach: input.orders
+as: order
+record:
+  queue: orders
+  value: "{{ order }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+records { stepContext, input ->
+    listOf(
+        JakartaProducerRecord(
+            destination = Queue(name = "battery_state"),
+            messageType = JakartaMessageType.BYTES,
+            value = jsonMapper.writeValueAsBytes(input)
+        )
+    )
+}
+----
+--
+======
+
+a| *Producers*: Number of producers sending the messages concurrently, each in its own thread. Increase it to scale the throughput up. +
+*Optional*, defaults to 1.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+producers: 3
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+producers(3)
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step, such as the count of the produced records and bytes, and of the errors. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+In YAML and JSON, `jakarta.produce` follows another step.
+
+===== Output
+
+The step forwards a `JakartaProducerResult`, with the input of the step, unchanged, under `input`, and the meters of the execution under `metrics`:
+
+* `metrics.recordsToProduce`: number of messages to send.
+* `metrics.producedRecords`: number of messages sent.
+* `metrics.producedBytes`: number of bytes sent, counted for the messages of type `TEXT` and `BYTES` only.
+
+===== Examples
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - jakarta.produce: # <1>
+      connection: # <2>
+        provider: activemq
+        url: tcp://localhost:61616
+        username: qalipsis_user
+        password: "{{ secret('jakarta.password') }}"
+      session: { transacted: false, acknowledgeMode: AUTO_ACKNOWLEDGE } # <3>
+      records: # <4>
+        - queue: battery_state # <5>
+          type: BYTES # <6>
+          value: "{{ input }}" # <7>
+----
+<1> Configures the produce step, after another step.
+<2> Declares the connection to the broker, the password being read from a secret, see <<_connection_to_the_broker>>.
+<3> Optionally overrides the default session; here, non-transacted mode with `AUTO_ACKNOWLEDGE` is set explicitly.
+<4> Builds one or more messages for each input.
+<5> Sends the message to the queue `battery_state`. Use `topic` to send it to a topic instead.
+<6> Sends the message as a JMS `BytesMessage`.
+<7> Writes the input of the step as JSON in the message.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 .jakarta().produce { <1>
@@ -96,7 +575,7 @@ Example::
             JakartaProducerRecord(
                 destination = Queue(name = "battery_state"), <5>
                 messageType = JakartaMessageType.BYTES, <6>
-                value = ObjectMapper().writeValueAsBytes(input) <7>
+                value = jsonMapper.writeValueAsBytes(input) <7>
             )
         )
     }
@@ -105,236 +584,448 @@ Example::
 <1> Enter the Jakarta EE namespace and open the `produce` configuration block.
 <2> Provide the factory that creates the `Connection` to the broker. Any `jakarta.jms.Connection` is accepted.
 <3> Optionally override the default session; here, non-transacted mode with `AUTO_ACKNOWLEDGE` is set explicitly.
-<4> Build the list of `JakartaProducerRecord` instances to send. The lambda receives the step context and the upstream input.
+<4> Build the list of `JakartaProducerRecord` instances to send. The function receives the step context and the input of the step.
 <5> Set the destination to the queue named `battery_state`. Use `Topic(name = "...")` to publish to a topic instead.
 <6> Set the message type to `BYTES` so the payload is sent as a JMS `BytesMessage`.
-<7> Serialize the input object to a byte array and assign it as the message payload.
+<7> Serialize the input to a byte array with a Jackson `ObjectMapper` declared in your scenario, and assign it as the message payload.
+--
+======
+
+A message for each item of a list, with two producers:
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - jakarta.produce:
+      connection: { provider: amqp, url: "amqp://localhost:5672" }
+      forEach: input.orders # <1>
+      as: order # <2>
+      record: # <3>
+        queue: orders
+        value: "{{ order }}"
+      producers: 2 # <4>
+  - verify: input.metrics.producedRecords == size(input.input.orders) # <5>
+----
+<1> Creates a message for each item of the list `orders` of the input.
+<2> Names the item `order`, instead of `item`.
+<3> Message created for each item, sent as JSON in a `TEXT` message.
+<4> Sends the messages with two producers.
+<5> Verifies that all the messages were sent.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.jakarta().produce {
+    connect {
+        JmsConnectionFactory("amqp://localhost:5672").createConnection()
+    }
+    records { _, input -> <1>
+        input.orders.map { order ->
+            JakartaProducerRecord(
+                destination = Queue(name = "orders"),
+                messageType = JakartaMessageType.TEXT,
+                value = jsonMapper.writeValueAsString(order)
+            )
+        }
+    }
+    producers(2) <2>
+}
+.verify { result -> <3>
+    assertThat(result.metrics.producedRecords).isEqualTo(result.input.orders.size)
+}
+----
+<1> Create a message for each item of the list `orders` of the input.
+<2> Send the messages with two producers.
+<3> Verify that all the messages were sent.
+--
+======
 
 //-
+
 Tips::
-* Use `JakartaMessageType.AUTO` if you are unsure of the correct message type. The producer will infer the appropriate JMS `Message` subtype from the runtime type of `value`.
+* Use `JakartaMessageType.AUTO` if you are unsure of the correct message type. The producer infers the JMS `Message` subtype from the runtime type of `value`.
 * Use `producers(n)` to run multiple concurrent producer threads and increase throughput.
-* The original input value is always available on `JakartaProducerResult.input` after the produce step, and can be extracted with `.map { it.input }`.
+* The input of the step is always available in `JakartaProducerResult.input` after the produce step, and can be extracted with `.map { it.input }`.
 
 //-
+
 Reference Documentation::
 Refer to the https://jakarta.ee/resources/#documentation[Jakarta EE] documentation for further parameter and configuration information.
 
-== Configuration
+==== Connection to the broker
 
-=== DSL parameters
+In YAML and JSON, the connection of the steps and of the defaults is declared with the property `connection`, whose `provider` selects the client library that creates the connections. In Kotlin, you create the connections yourself with the client library of your broker, in `queueConnection`, `topicConnection` or `connect`.
 
-Available parameters are described in the table below.
-
-[cols="1,4" options="header"]
+[cols="1", options="header"]
 |===
-| *Parameter*
-| *Description*
+| Option
 
-| `connect`
-a| Configures the connection to the Jakarta EE-compatible broker. +
-*Applicable Step:* Produce +
-*Optional/Required:* Required +
-*Data Type:* Lambda within which the connection parameters are defined +
-*Default Value:* N/A +
+a| *Provider*: Client library to use: `activemq`, `artemis`, `ibmmq`, `amqp` or `sqs`, see the table of the providers below. +
+*Required*.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  provider: artemis
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
-connect {
-    ActiveMQConnectionFactory(
-        "tcp://localhost:61616",
-        "qalipsis_user",
-        "qalipsis_password"
-    ).createQueueConnection()
+// org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory
+ActiveMQConnectionFactory("tcp://localhost:61616").createConnection()
+----
+--
+======
+
+a| *URL*: URL of the broker, for the providers `activemq`, `artemis` and `amqp`. +
+*Optional*, defaults to the local broker: `tcp://localhost:61616`, or `amqp://localhost:5672` for `amqp`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  provider: amqp
+  url: amqp://broker.acme.com:5672
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+// org.apache.qpid.jms.JmsConnectionFactory
+JmsConnectionFactory("amqp://broker.acme.com:5672").createConnection()
+----
+--
+======
+
+a| *Credentials*: `username` is the name of the user, and `password` its password, for all the providers except `sqs`. The password is a secret, see below. +
+*Optional*, defaults to none.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  provider: artemis
+  username: the-user
+  password: "{{ secret('artemis.password') }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+ActiveMQConnectionFactory("tcp://localhost:61616").createConnection("the-user", password)
+----
+--
+======
+
+a| *Client ID*: Client ID of the connections of the `produce` steps. The `consume` steps set their own one, and refuse this property. +
+*Optional*, defaults to the one of the provider.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  provider: artemis
+  clientId: battery-producer
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+ActiveMQConnectionFactory("tcp://localhost:61616").createConnection().apply {
+    clientID = "battery-producer"
+}
+----
+--
+======
+
+a| *Options*: Options of the client, as texts: query parameters of the URL for `activemq`, `artemis` and `amqp`, properties of the connection factory for `ibmmq`, or only `numberOfMessagesToPrefetch` for `sqs`. The options whose name contains `password`, `secret`, `token` or `credential` are secrets, see below. +
+*Optional*, defaults to none.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  provider: amqp
+  options: { amqp.idleTimeout: "60000" }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+JmsConnectionFactory("amqp://localhost:5672?amqp.idleTimeout=60000").createConnection()
+----
+--
+======
+
+a| *IBM MQ settings*: Settings of the provider `ibmmq`: +
+`host`: host of the queue manager, defaults to `localhost`. +
+`port`: port of the queue manager, defaults to `1414`. +
+`queueManager`: name of the queue manager. +
+`channel`: server-connection channel. +
+`transportType`: `CLIENT`, `BINDINGS` or `BINDINGS_THEN_CLIENT`, defaults to the one of the client library. +
+`sslCipherSuite`: TLS cipher suite, defaults to none. +
+*Optional*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  provider: ibmmq
+  host: mq.acme.com
+  port: 1414
+  queueManager: QM1
+  channel: DEV.APP.SVRCONN
+  transportType: CLIENT
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+// com.ibm.mq.jakarta.jms.MQConnectionFactory
+MQConnectionFactory().apply {
+    hostName = "mq.acme.com"
+    port = 1414
+    queueManager = "QM1"
+    channel = "DEV.APP.SVRCONN"
+    transportType = CommonConstants.WMQ_CM_CLIENT
+}.createConnection()
+----
+--
+======
+
+a| *Amazon SQS settings*: Settings of the provider `sqs`: +
+`region`: AWS region, defaults to the region of the environment. +
+`endpoint`: endpoint of the SQS API, for example for LocalStack, defaults to the one of the region. +
+`accessKeyId`: AWS access key, defaults to the credentials of the environment. +
+`secretAccessKey`: AWS secret key, a secret, see below. +
+Without `accessKeyId`, the default credentials of the AWS SDK are used. +
+*Optional*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  provider: sqs
+  region: us-east-1
+  endpoint: "{{ config('sqs.endpoint') }}"
+  accessKeyId: "{{ config('sqs.access-key') }}"
+  secretAccessKey: "{{ secret('sqs.secret-key') }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+SQSConnectionFactory(
+    ProviderConfiguration(),
+    SqsClient.builder().region(Region.of("us-east-1"))
+).createConnection()
+----
+--
+======
+|===
+
+The properties `provider` and `clientId` are accepted by all the providers. The other ones are only accepted by the providers listed below, and the scenario is not loaded when a connection has a property that its provider does not use.
+
+.Providers of the connections
+[cols="1,2,2,2", options="header"]
+|===
+| Provider | Brokers | Client library to add | Specific properties
+
+| `activemq`
+| ActiveMQ Classic and Amazon MQ for ActiveMQ, with the OpenWire protocol
+| `org.apache.activemq:activemq-client-jakarta`, tested with 5.19.12
+| `url`, `username`, `password`, `options`
+
+| `artemis`
+| ActiveMQ Artemis and Red Hat AMQ Broker, with the Core protocol
+| `org.apache.activemq:artemis-jakarta-client`, tested with 2.38.0
+| `url`, `username`, `password`, `options`
+
+| `amqp`
+| Brokers supporting AMQP 1.0, such as Azure Service Bus, Solace, RabbitMQ 4 or ActiveMQ Artemis, with Apache Qpid JMS
+| `org.apache.qpid:qpid-jms-client`, tested with 2.11.0
+| `url`, `username`, `password`, `options`
+
+| `ibmmq`
+| IBM MQ
+| `com.ibm.mq:com.ibm.mq.jakarta.client`, tested with 9.4.5.1
+| `username`, `password`, `options`, `queueManager`, `channel`, `host`, `port`, `transportType`, `sslCipherSuite`
+
+| `sqs`
+| Amazon SQS, queues only
+| `com.amazonaws:amazon-sqs-java-messaging-lib`, tested with 2.1.5
+| `options` (only `numberOfMessagesToPrefetch`), `region`, `endpoint`, `accessKeyId`, `secretAccessKey`
+|===
+
+The client libraries of the providers are optional dependencies of the plugin: add the one of your broker to the dependencies of your project, next to the plugin. The scenario is not loaded when the library of the provider is missing or cannot be loaded by the Java runtime, and the error names the library.
+
+[source,kotlin]
+----
+dependencies {
+    implementation("io.qalipsis.plugin:qalipsis-plugin-jakarta-ee-messaging")
+    implementation("org.apache.activemq:artemis-jakarta-client:2.38.0")
 }
 ----
 
-| `queues`
-a| Declares the name(s) of the queues to consume messages from. +
-*Applicable Step:* Consume +
-*Optional/Required:* Required (if `queueConnection` is not configured) +
-*Data Type:* `vararg String` +
-*Default Value:* N/A +
+The `password`, the `secretAccessKey`, and the `options` whose name contains `password`, `secret`, `token` or `credential` (whatever the case), are secrets: write them only as `"{{ secret('…') }}"` or `"{{ config('…') }}"`, see xref:develop-scenarios/declarative-scenarios.adoc#_secrets[Secrets] and xref:develop-scenarios/declarative-scenarios.adoc#_configuration_properties[Configuration properties]. A secret written in another way, such as a literal value, is refused when the scenario is loaded.
 
-.Example
+[source,yaml]
+----
+  - jakarta.consume:
+      connection:
+        provider: sqs
+        region: us-east-1
+        endpoint: "{{ config('sqs.endpoint') }}"
+        accessKeyId: "{{ config('sqs.access-key') }}"
+        secretAccessKey: "{{ secret('sqs.secret-key') }}"
+      queues: [ orders ]
+      deserialize: json
+  - verify: input.record.value.quantity > 0
+----
+
+==== Jakarta EE defaults
+
+The defaults apply to the `consume` and `produce` steps declared after them. The defaults are written once in the scenario, and the steps can still override them:
+
+* The defaults are applied first, when the step is created. A connection or a session declared in the step then replaces the one of the defaults: the properties of the two connections are not merged.
+* The monitoring of the step only overrides the flags it sets, `events` or `meters`, and keeps the other one from the defaults.
+
+In Kotlin, you can also declare or complete the defaults in the middle of a chain with `.jakarta().defaults { ... }`: they apply to the steps created after.
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection to the broker, used by the steps that do not declare their own one. In YAML and JSON, a single `connection`, with the properties described in <<_connection_to_the_broker>>, used by the two steps. In Kotlin, `connection` is used by the `produce` steps, and `queueConnection` or `topicConnection` by the `consume` steps. `queueConnection` and `topicConnection` are exclusive, and must match the destinations of the steps: a queue connection for the queues, a topic connection for the topics. +
+*Optional*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection: { provider: activemq, url: "tcp://localhost:61616" }
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
-queues("battery_state")
-----
-
-| `queueConnection`
-a| Provides the factory that creates the `QueueConnection` used by the consumer. +
-*Applicable Step:* Consume +
-*Optional/Required:* Required +
-*Data Type:* Lambda within which connection parameters are defined. +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
-----
+connection {
+    ActiveMQConnectionFactory("tcp://localhost:61616").createConnection()
+}
 queueConnection {
-    ActiveMQConnectionFactory(
-        "tcp://localhost:61616",
-        "qalipsis_user",
-        "qalipsis_password"
-    ).createQueueConnection()
+    ActiveMQConnectionFactory("tcp://localhost:61616").createQueueConnection()
 }
 ----
+--
+======
 
-| `topics`
-a| Declares the name(s) of the topics to subscribe to and consume messages from. +
-*Applicable Step:* Consume +
-*Optional/Required:* Required (if `queueConnection` is not configured) +
-*Data Type:* `vararg String` +
-*Default Value:* N/A +
+a| *Session*: Session of the steps that do not declare their own one, with the same options as the session of the steps. +
+*Optional*, defaults to `connection.createSession()`, a non-transacted session with `AUTO_ACKNOWLEDGE`.
 
-.Example
-[source,kotlin]
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
 ----
-topics("battery_state")
+session: { transacted: false, acknowledgeMode: AUTO_ACKNOWLEDGE }
 ----
+--
 
-| `topicConnection`
-a| Provides the factory that creates the `TopicConnection` used by the consumer. +
-*Applicable Step:* Consume +
-*Optional/Required:* Required (if `topics` is configured) +
-*Data Type:* Lambda within which connection parameters are defined. +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
-----
-topicConnection {
-    ActiveMQConnectionFactory(
-        "tcp://localhost:61616",
-        "qalipsis_user",
-        "qalipsis_password"
-    ).createTopicConnection()
-}
-----
-
-| `records`
-a| Builds the list of `JakartaProducerRecord` instances to send to the broker. +
-*Applicable Step:* Produce +
-*Optional/Required:* Required +
-*Data Type:* Lambda that receives the step context and the upstream input, and returns a `List<JakartaProducerRecord>` +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
-----
-records { stepContext, input ->
-    listOf(
-        JakartaProducerRecord(
-            destination = Queue(name = "battery_state"),
-            messageType = JakartaMessageType.BYTES,
-            value = objectMapper.writeValueAsBytes(input)
-        )
-    )
-}
-----
-
-| `destination`
-a| Defines the target destination for a `JakartaProducerRecord`. Use `Queue(name = "...")` to send to a queue or `Topic(name = "...")` to publish to a topic. +
-*Applicable Step:* Produce +
-*Optional/Required:* Required +
-*Data Type:* `Destination` — either `Queue` or `Topic` +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
-----
-destination = Queue(name = "battery_state")
-// or
-destination = Topic(name = "battery_state")
-----
-
-| `messageType`
-a| Specifies the JMS message subtype to use when sending the record. `AUTO` instructs the producer to infer the correct subtype from the runtime type of `value`. +
-*Applicable Step:* Produce +
-*Optional/Required:* Optional +
-*Data Type:* `JakartaMessageType` (enum)— one of `AUTO`, `TEXT`, `BYTES`, or `OBJECT` +
-*Default Value:* `JakartaMessageType.AUTO` +
-
-.Example
-[source,kotlin]
-----
-messageType = JakartaMessageType.BYTES
-----
-
-| `value`
-a| The payload to include in the JMS message. When `messageType` is `BYTES`, pass a `ByteArray`; when `TEXT`, pass a `String`; when `OBJECT`, pass a `Serializable` object. +
-*Applicable Step:* Produce +
-*Optional/Required:* Required +
-*Data Type:* `ByteArray` for `BYTES`, `String` for `TEXT`, or any `Serializable` object for `OBJECT` +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
-----
-value = objectMapper.writeValueAsBytes(input)
-----
-
-| `session`
-a| Overrides the default JMS session created for the step. The lambda receives the active `Connection` and must return a configured `Session`. +
-*Applicable Steps:* Produce, Consume +
-*Optional/Required:* Optional +
-*Data Type:* Lambda that receives a `Connection` and returns a `Session` +
-*Default Value:* `{ connection -> connection.createSession() }` +
-
-.Example
+Kotlin::
++
+--
 [source,kotlin]
 ----
 session { connection ->
     connection.createSession(false, Session.AUTO_ACKNOWLEDGE)
 }
 ----
+--
+======
 
-| `producers`
-a| Sets the number of concurrent producer threads. Increase this value to scale message throughput. +
-*Applicable Step:* Produce +
-*Optional/Required:* Optional +
-*Data Type:* `Int` +
-*Default Value:* `1` +
+a| *Monitoring*: Events and meters published by the Jakarta EE steps. +
+*Optional*, events and meters enabled by default.
 
-.Example
-[source,kotlin]
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
 ----
-producers(3)
+monitoring: { events: true, meters: true }
 ----
+--
 
-| `deserialize`
-a| Specifies the deserializer used to decode the body of each incoming JMS message. This method is chained on the result of `consume {}`, outside the configuration block. Three overloads are available: pass an instance, a `KClass`, or a fully-qualified class name as a `String`. +
-*Applicable Step:* Consume +
-*Optional/Required:* Optional +
-*Data Type:* +
-Instance: `JakartaDeserializer<V>` +
-Class reference: `KClass<out JakartaDeserializer<V>>` +
-Class name: `String` (fully-qualified) +
-*Default Value:* `JakartaStringDeserializer` (decodes `TextMessage` and `BytesMessage` as UTF-8 strings) +
-
-.Example
-[source,kotlin]
-----
-// Using an instance:
-.deserialize(JakartaJsonDeserializer(targetClass = BatteryState::class))
-
-// Using a class reference:
-.deserialize(JakartaJsonDeserializer::class)
-
-// Using a fully-qualified class name:
-.deserialize("io.qalipsis.plugins.jakarta.deserializer.JakartaStringDeserializer")
-----
-
-| `monitoring`
-a| Enables collection of step-level metrics such as consumed or produced byte counts and record counts. +
-*Applicable Steps:* Produce, Consume +
-*Optional/Required:* Optional +
-*Data Type:* Lambda with receiver `StepMonitoringConfiguration` +
-*Default Value:* Monitoring disabled +
-
-.Example
+Kotlin::
++
+--
 [source,kotlin]
 ----
 monitoring {
@@ -342,127 +1033,64 @@ monitoring {
     meters = true
 }
 ----
-
-| `singletonConfiguration`
-a| Configures how the singleton consumer delivers messages to scenario minions. +
-Refer to xref:plugins/plugins.adoc#singletonconfiguration-parameters[SingletonConfiguration parameters] for details on strategies and examples of usage.
-
+--
+======
 |===
 
-== Result types
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+scenario:
+  name: my-scenario
+  defaults:
+    jakarta:
+      connection: { provider: activemq, url: "tcp://localhost:61616" } # <1>
+      session: { transacted: false, acknowledgeMode: DUPS_OK_ACKNOWLEDGE } # <2>
+      monitoring: { events: false } # <3>
+load:
+  - jakarta.consume: # <4>
+      queues: [ battery_state ]
+      deserialize: json
+----
+<1> Connection of the following Jakarta EE steps.
+<2> Session of the following Jakarta EE steps.
+<3> Disables the events of all the Jakarta EE steps, the meters remaining enabled.
+<4> The step uses the connection and the session of the defaults.
+--
 
-=== Consume step result: `JakartaConsumerResult<V>`
-
-The `consume` step wraps each received message in a `JakartaConsumerResult<V>`. Access its properties as shown below.
-
-[cols="1,1,3" options="header"]
-|===
-| *Property*
-| *Type*
-| *Description*
-
-| `record`
-| `JakartaConsumerRecord<V>`
-| The deserialized message record.
-
-| `record.value`
-| `V`
-| The deserialized message body.
-
-| `record.destination`
-| `jakarta.jms.Destination?`
-| The JMS destination from which the message was received.
-
-| `record.offset`
-| `Long?`
-| The consumer-relative offset of the message.
-
-| `record.messageId`
-| `String?`
-| The JMS message ID assigned by the broker.
-
-| `record.correlationId`
-| `String?`
-| The JMS correlation ID, if set.
-
-| `record.priority`
-| `Int?`
-| The JMS priority (0–9) of the message.
-
-| `record.expiration`
-| `Long?`
-| The message expiration timestamp in milliseconds since the Unix epoch.
-
-| `record.timestamp`
-| `Long?`
-| The time at which the message was handed to the broker, in milliseconds since the Unix epoch.
-
-| `meters`
-| `JakartaConsumerMeters`
-| Execution metrics for the consumer step.
-
-| `meters.consumedBytes`
-| `Int`
-| Total number of bytes consumed in this execution.
-
-|===
-
-=== Produce step result: `JakartaProducerResult<I>`
-
-The `produce` step wraps its output in a `JakartaProducerResult<I>`. Access its properties as shown below.
-
-[cols="1,1,3" options="header"]
-|===
-| *Property*
-| *Type*
-| *Description*
-
-| `input`
-| `I`
-| The original input received from the previous step, passed through unchanged.
-
-| `meters`
-| `JakartaProducerMeters`
-| Execution metrics for the producer step.
-
-| `meters.recordsToProduce`
-| `Int`
-| The number of records that were submitted for sending.
-
-| `meters.producedRecords`
-| `Int`
-| The number of records successfully sent.
-
-| `meters.producedBytes`
-| `Int`
-| Total number of bytes sent.
-
-|===
-
-=== Shared defaults for Jakarta EE steps
-You can define defaults once in the scenario section or just after, and let all following Jakarta EE steps inherit them.
-
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 scenario {
-  jakarta().defaults { <1>
-    connection {
+  jakarta().defaults {
+    connection { <1>
       ActiveMQConnectionFactory("tcp://localhost:61616").createConnection()
     }
     queueConnection {
       ActiveMQConnectionFactory("tcp://localhost:61616").createQueueConnection()
     }
-    topicConnection {
-      ActiveMQConnectionFactory("tcp://localhost:61616").createTopicConnection()
+    session { connection -> <2>
+      connection.createSession(false, Session.DUPS_OK_ACKNOWLEDGE)
     }
-    session { connection ->
-      connection.createSession(false, Session.AUTO_ACKNOWLEDGE)
-    }
-    monitoring {
-      events = true
-      meters = true
+    monitoring { <3>
+      events = false
     }
   }
 }
+// ...
+.jakarta().consume { <4>
+    queues("battery_state")
+}
 ----
-<1> Defaults are applied to subsequent Jakarta EE steps in the same scenario. Individual steps can still override values.
+<1> Connections of the following `produce` and `consume` steps.
+<2> Session of the following Jakarta EE steps.
+<3> Disables the events of all the Jakarta EE steps, the meters remaining enabled.
+<4> The step uses the queue connection and the session of the defaults.
+--
+======

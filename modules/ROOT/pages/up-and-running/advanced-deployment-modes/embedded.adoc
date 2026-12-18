@@ -23,14 +23,35 @@ dependencies {
 }
 ----
 
-. Develop your scenario.
+. Develop your scenario, in a file of the folder `src/main/resources/scenarios` or in Kotlin.
++
+[tabs]
+======
+YAML / JSON::
++
+[source,yaml]
+----
+# src/main/resources/scenarios/do-something-useful.yaml
+qalipsis: 1
+scenario:
+  name: do-something-useful
+  minionsCount: 10000
+  profile:
+    stages:
+      stages:
+        # ...
+load:
+  # ...
+----
+
+Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
 import io.qalipsis.api.annotations.Scenario
 ...
 
-class My Scenario {
+class MyScenario {
 
     @Scenario("do-something-useful") // Do not forget the annotation!
     fun doSomethingUseful() {
@@ -46,6 +67,7 @@ class My Scenario {
     }
 }
 ----
+======
 . Start QALIPSIS in your application:
 +
 [source,kotlin,linenumbers]

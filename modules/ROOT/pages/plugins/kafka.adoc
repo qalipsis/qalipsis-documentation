@@ -1,7 +1,9 @@
 = Apache Kafka plugin [.badge.oss]## ##[.badge.commercial]## ##[.badge.cloud]## ##
+:page-toclevels: 3
 
 == Overview
-The Apache Kafka plugin connects QALIPSIS to an https://kafka.apache.org/[Apache Kafka] cluster.
+
+The Apache Kafka plugin connects QALIPSIS to an https://kafka.apache.org/[Apache Kafka] cluster, to consume and produce records.
 
 Technology addressed::
 Apache Kafka: https://kafka.apache.org/[]
@@ -12,20 +14,410 @@ Dependency::
 Namespace in scenario::
 `kafka()`
 
+Steps in YAML and JSON::
+`kafka.consume`, `kafka.produce`, defaults `kafka`.
+
 Client library::
-Apache Kafka Client: refer to https://kafka.apache.org/documentation/#api[Kafka API]
+Apache Kafka Client: refer to https://kafka.apache.org/documentation/#api[Kafka API].
+
+An example scenario that uses a combination of the Kafka `consume` and `produce` steps is provided on https://github.com/qalipsis/qalipsis-examples/tree/master/kafka[GitHub].
+
+Each step below is described with its configuration, its output and its examples, in YAML or JSON and in Kotlin side by side. In a xref:develop-scenarios/declarative-scenarios.adoc[declarative scenario], the options are written as properties, whose values can be xref:develop-scenarios/declarative-scenarios.adoc#_expressions[expressions]. Select your format once in any example, and it applies to all of them.
+
+The defaults of the plugin are written once in the scenario and apply to the following steps, which can still override them. They are described in <<_kafka_defaults>>.
 
 == Supported steps
 
-=== Consume step
-The `consume` step polls Kafka records and forwards them to the next step as batches by default.
+=== Kafka steps
 
-Use `.flatten(...)` when you want one consumed result per downstream event.
+The Kafka steps exchange records with the topics of an Apache Kafka cluster: `consume` polls records from topics, and `produce` sends records to topics.
 
+==== Consume step
+
+The `consume` step polls records from topics of an Apache Kafka cluster and forwards them to the next step, as batches by default, or one by one.
+
+Ancestor::
+Scenario
+
+Functionality::
+* The `consume` step starts a polling loop for the configured `topics`, or `topicsPattern`, and `groupId`. When new records appear, `consume` polls them and sends them to the next step.
+* By default, the records of each poll are forwarded together as a batch. Use `flatten` to forward one record at a time.
+* The step supports concurrent consumers of the same group, with `concurrency`.
+* The step is generally used with a join, to assert data or inject data into a workflow.
+
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Bootstrap servers*: Bootstrap servers of the cluster, separated by commas in YAML and JSON. +
+*Optional*, defaults to the bootstrap servers of the <<_kafka_defaults,defaults>>, or `localhost:9092`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+bootstrap: kafka-1:9092,kafka-2:9092
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+bootstrap("kafka-1:9092", "kafka-2:9092")
+----
+--
+======
+
+a| *Topics*: Topics to consume, exclusive with the topics pattern. +
+*Required*, unless the topics pattern is set. In YAML and JSON, exactly one of `topics` and `topicsPattern` is expected, with at least one topic. In Kotlin, the latest call of `topics` or `topicsPattern` wins.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+topics: [ orders, orders-retry ]
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+topics("orders", "orders-retry")
+----
+--
+======
+
+a| *Topics pattern*: Regular expression of the topics to consume, exclusive with the topics. +
+*Required*, unless the topics are set.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+topicsPattern: "orders-.*"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+topicsPattern(Pattern.compile("orders-.*"))
+----
+--
+======
+
+a| *Consumer group*: Identifier of the consumer group. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+groupId: orders-group
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+groupId("orders-group")
+----
+--
+======
+
+a| *Offset reset*: Where to start consuming when the consumer group has no committed offset: `EARLIEST` starts from the beginning of the topics, `LATEST` only consumes the records produced after the consumer started, ignoring the previous ones. +
+*Optional*, defaults to `LATEST`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+offsetReset: EARLIEST
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+offsetReset(OffsetResetStrategy.EARLIEST)
+----
+--
+======
+
+a| *Poll timeout*: Maximal duration to wait for records at each poll. It cannot be negative. In Kotlin, a number is a duration in milliseconds. +
+*Optional*, defaults to 1 second.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+pollTimeout: 250ms
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+pollTimeout(Duration.ofMillis(250))
+// or
+pollTimeout(250)
+----
+--
+======
+
+a| *Maximal polled records*: Maximal number of records returned by a single poll, at least 1. +
+*Optional*, defaults to 500.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+maxPolledRecords: 1000
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+maxPolledRecords(1000)
+----
+--
+======
+
+a| *Concurrency*: Number of concurrent consumers of the step in the same consumer group, at least 1. +
+*Optional*, defaults to 1.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+concurrency: 4
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+concurrency(4)
+----
+--
+======
+
+a| *Additional properties*: Properties of the Kafka consumer, as documented in the https://kafka.apache.org/documentation/#consumerconfigs[configuration of the consumers]. They are applied after the options above, and override them. In YAML and JSON, the values are texts. +
+*Optional*, defaults to the properties of the <<_kafka_defaults,defaults>>, or none.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+properties:
+  client.id: orders-consumer-1
+  fetch.min.bytes: 1024
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+properties(
+    "client.id" to "orders-consumer-1",
+    "fetch.min.bytes" to 1024
+)
+----
+--
+======
+
+a| *Deserializers*: Deserializers of the keys and of the values. +
+In YAML and JSON, an alias: `string`, `bytes`, `int`, `long`, `short`, `float`, `double`, `uuid` or `json`, which reads the documents as maps, lists and values; or the qualified name of a class implementing `org.apache.kafka.common.serialization.Deserializer` with a constructor without argument. +
+In Kotlin, with `deserialize` after the configuration block: instances of `Deserializer`, their classes or their qualified names. The output remains a batch. +
+*Optional*, defaults to byte arrays.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+keyDeserializer: int
+valueDeserializer: string
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.kafka().consume { ... }
+.deserialize(Serdes.Integer().deserializer(), Serdes.String().deserializer())
+----
+--
+======
+
+a| *Flattening*: Forwards each record apart instead of the whole batch. In Kotlin, `flatten` replaces `deserialize` and takes the same deserializers. +
+*Optional*, defaults to batches.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+flatten: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.kafka().consume { ... }
+.flatten(Serdes.Integer().deserializer(), Serdes.String().deserializer())
+----
+--
+======
+
+a| *Distribution of the records*: The records are distributed to the minions in unicast: each record is sent to a single minion. `bufferSize` is the size of the buffer keeping the records until the minions read them, `idleTimeout` the time to idle of a subscription. Refer to xref:plugins/plugins.adoc#singletonconfiguration-parameters[Singleton configuration parameters] for details. In YAML and JSON, this option is not available yet. +
+*Optional*, defaults to an unlimited buffer and no idle timeout.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+unicast(bufferSize = 100, idleTimeout = Duration.ofSeconds(10))
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, defaults to the monitoring of the <<_kafka_defaults,defaults>>, or events and meters enabled.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+By default, the step forwards a batch for each poll, with the consumed `records` and the `meters` of the poll.
+
+With `flatten`, the step forwards one result for each record, with the consumed `record` and the `meters`.
+
+A record contains `topic`, `partition`, `offset`, `receivedTimestamp` (timestamp of the record in Kafka), `consumedOffset` (offset counted by the step), `consumedTimestamp`, `headers` (bytes by name), `key` and `value`, both deserialized.
+
+The meters contain `recordsCount` (number of records of the poll), `keysBytesReceived` and `valuesBytesReceived`. With `flatten`, the bytes are the ones of the record.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - kafka.consume: # <1>
+      name: orders-consumer
+      bootstrap: localhost:9092
+      topics: [ orders ]
+      groupId: orders-group
+      pollTimeout: 100ms
+      offsetReset: EARLIEST
+      concurrency: 2
+      keyDeserializer: int # <2>
+      valueDeserializer: string
+      flatten: true # <3>
+  - verify: input.record.value != null # <4>
+----
+<1> Configures the consume step and the subscription.
+<2> Deserializes the keys as integers and the values as texts.
+<3> Forwards one consumed record at a time.
+<4> Reads the deserialized value from `input.record.value`.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
-  .kafka()
-  .consume { <1>
+.kafka()
+.consume { <1>
     name = "orders-consumer"
     bootstrap("localhost:9092")
     topics("orders")
@@ -33,264 +425,491 @@ Use `.flatten(...)` when you want one consumed result per downstream event.
     pollTimeout(100)
     offsetReset(OffsetResetStrategy.EARLIEST)
     concurrency(2)
-  }
-  .flatten(Serdes.Integer().deserializer(), Serdes.String().deserializer()) <2>
-  .map { it.record.value } <3>
-  .filterNotNull()
+}
+.flatten(Serdes.Integer().deserializer(), Serdes.String().deserializer()) <2>
+.map { it.record.value } <3>
+.filterNotNull()
 ----
-<1> Configures the consume step and the subscription settings.
-<2> Switches output from batch mode to one consumed result at a time, deserializing keys as `Integer` and values as `String` inline.
-<3> Reads the deserialized value from `KafkaConsumerResult.record.value`.
+<1> Configures the consume step and the subscription.
+<2> Forwards one consumed record at a time, deserializing the keys as integers and the values as texts.
+<3> Reads the deserialized value from `record.value`.
+--
+======
 
-=== Produce step
-The `produce` step publishes records generated from step context and input.
+Tips::
+* Use the `consume` step with a join to assert data or inject data into a workflow.
+* When `concurrency` is greater than 1, the order of the records forwarded to the next step is no longer guaranteed.
 
-[source,kotlin,linenumbers]
-----
-  .kafka()
-  .produce( <1>
-    Serdes.Integer().serializer(),
-    Serdes.String().serializer()
-  ) {
-    name = "orders-producer"
-    bootstrap("localhost:9092")
-    clientName("producer-orders") <2>
-    records { stepContext, input -> <3>
-      listOf(
-        KafkaProducerRecord(
-          topic = "processed-orders",
-          key = input.record.key,
-          value = "processed-${input.record.value}"
-        )
-      )
-    }
-  }
-----
-<1> Declares key and value serializers required by `produce(...)`.
-<2> Sets the producer client name used by the step.
-<3> Builds one or more `KafkaProducerRecord` per consumed input.
+Reference Documentation::
+Refer to the https://kafka.apache.org/documentation/[Apache Kafka documentation] for further configuration and parameter information.
 
-== Configuration
+==== Produce step
 
-=== DSL parameters
-Available parameters are described in the table below.
+The `produce` step sends records to topics of an Apache Kafka cluster, and forwards its input with the meters to the next step.
 
-[cols="1,4" options="header"]
+Ancestor::
+Step
+
+Functionality::
+The input of the step and the step context are used to create the records to send. The step then forwards the input and the meters of the sent records to the next step.
+
+===== Configuration
+
+[cols="1", options="header"]
 |===
-| *Property*
-| *Description*
+| Option
 
-| `bootstrap`
-a| Configures the bootstrap servers used by the Kafka consumer. +
-*Applicable Steps:* Consume, Produce +
-*Optional/Required:* Optional +
-*Data Type:* `String (vararg)` +
-*Default Value:* `localhost:9092` +
+a| *Bootstrap servers*: Bootstrap servers of the cluster, separated by commas in YAML and JSON. +
+*Optional*, defaults to the bootstrap servers of the <<_kafka_defaults,defaults>>, or `localhost:9092`.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+bootstrap: kafka-1:9092,kafka-2:9092
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
-bootstrap("localhost:9092")
+bootstrap("kafka-1:9092", "kafka-2:9092")
 ----
+--
+======
 
-| `topics`
-a| Sets the explicit list of topics to subscribe to. Mutually exclusive with `topicsPattern(...)`. +
-*Applicable Steps:* Consume, Produce +
-*Optional/Required:* Required when `topicsPattern(...)` is not set +
-*Data Type:* `String (vararg)` +
-*Default Value:* empty list +
+a| *Client name*: Identifier of the Kafka producer, sent to the brokers as `client.id`. The property `client.id` of the additional properties overrides it. +
+*Optional*, defaults to an empty name: the Kafka client then generates its own identifier.
 
-.Example
-[source,kotlin]
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
 ----
-topics("orders", "orders-retry")
+clientName: producer-orders
 ----
+--
 
-| `topicsPattern`
-a| Subscribes to topics matching a regex pattern. Mutually exclusive with `topics(...)`. +
-*Applicable Steps:* Consume +
-*Optional/Required:* Required when `topics(...)` is not set +
-*Data Type:* `java.util.regex.Pattern` +
-*Default Value:* `null` +
-
-.Example
-[source,kotlin]
-----
-topicsPattern(Pattern.compile("orders-.*"))
-----
-
-| `groupId`
-a| Sets the Kafka consumer group id. +
-*Applicable Steps:* Consume +
-*Optional/Required:* Required +
-*Data Type:* `String` +
-*Default Value:* "" empty string +
-
-.Example
-[source,kotlin]
-----
-groupId("orders-consumer")
-----
-
-| `pollTimeout`
-a| Sets the timeout used for each Kafka poll. +
-*Applicable Steps:* Consume +
-*Optional/Required:* Optional +
-*Data Type:* `Duration` or Function taking `Long` argument for milliseconds +
-*Default Value:* `Duration.ofSeconds(1)` or `1000`+
-
-.Example
-[source,kotlin]
-----
-pollTimeout(Duration.ofMillis(250)) or pollTimeout(250)
-----
-
-| `offsetReset`
-a| Strategy used when the configured group has no committed offset. +
-*Applicable Steps:* Consume +
-*Optional/Required:* Optional +
-*Data Type:* `OffsetResetStrategy` (enum) `EARLIEST` or `LATEST` +
-*Default Value:* `OffsetResetStrategy.LATEST` +
-
-.Example
-[source,kotlin]
-----
-offsetReset(OffsetResetStrategy.EARLIEST)
-----
-
-| `maxPolledRecords`
-a| Maximum number of records returned per poll call. Must be strictly positive. +
-*Applicable Steps:* Consume +
-*Optional/Required:* Optional +
-*Data Type:* `Int` +
-*Default Value:* `500` +
-
-.Example
-[source,kotlin]
-----
-maxPolledRecords(1000)
-----
-
-| `concurrency`
-a| Number of concurrent consumer threads for the same step and group id. Must be strictly positive. +
-*Applicable Steps:* Consume +
-*Optional/Required:* Optional +
-*Data Type:* `Int` +
-*Default Value:* `1` +
-
-.Example
-[source,kotlin]
-----
-concurrency(4)
-----
-
-| `properties`
-a| Additional Kafka consumer properties forwarded as-is. +
-*Applicable Steps:* Consume, Produce +
-*Optional/Required:* Optional +
-*Data Type:* `Pair<String, Any>...` or `Map<String, Any>` +
-*Default Value:* empty map +
-
-.Example
-[source,kotlin]
-----
-properties(
-  "client.id" to "orders-consumer-1",
-  "fetch.min.bytes" to 1024
-)
-----
-
-| `deserialize`
-a| Sets key and value deserializers and keeps batch output (`List<KafkaConsumerResult<K?, V?>>`). +
-*Applicable Steps:* Consume +
-*Optional/Required:* Optional +
-*Data Type:* Overloads with class names, `KClass`, or `Deserializer` instances +
-*Default Value:* Byte array deserializers for key and value +
-
-.Example
-[source,kotlin]
-----
-.deserialize(Serdes.Integer().deserializer(), Serdes.String().deserializer())
-----
-
-| `keySerializer`
-a| Serializer used for the produced record key. Declared as a required argument of `produce(...)`. +
-*Applicable Steps:* Produce +
-*Optional/Required:* Required +
-*Data Type:* Serializer for the key type `K`: `Serializer<K>` +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
-----
-Serdes.String().serializer()
-----
-
-| `valueSerializer`
-a| Serializer used for the produced record value. Declared as a required argument of `produce(...)`. +
-*Applicable Steps:* Produce +
-*Optional/Required:* Required +
-*Data Type:* Serializer for the value type `V`: `Serializer<V>` +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
-----
-Serdes.String().serializer()
-----
-
-
-| `clientName`
-a| Defines the logical name used by the producer step. +
-*Applicable Steps:* Produce +
-*Optional/Required:* Required +
-*Data Type:* `String` +
-*Default Value:* empty string +
-
-.Example
+Kotlin::
++
+--
 [source,kotlin]
 ----
 clientName("producer-orders")
 ----
+--
+======
 
-| `records`
-a| Builds the records to publish for each input received by the step. +
-*Applicable Steps:* Produce +
-*Optional/Required:* Required in practice +
-*Data Type:* Lambda that takes the step context and input and returns a list of `KafkaProducerRecord<K, V>` +
-*Default Value:* empty list +
+a| *Additional properties*: Properties of the Kafka producer, as documented in the https://kafka.apache.org/documentation/#producerconfigs[configuration of the producers]. They are applied after the bootstrap servers, and override them. In YAML and JSON, the values are texts. +
+*Optional*, defaults to the properties of the <<_kafka_defaults,defaults>>, or none.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+properties:
+  acks: all
+  compression.type: lz4
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+properties(
+    "acks" to "all",
+    "compression.type" to "lz4"
+)
+----
+--
+======
+
+a| *Serializers*: Serializers of the keys and of the values of the records. +
+In YAML and JSON, an alias: `string`, `bytes`, `int`, `long`, `short`, `float`, `double`, `uuid` or `json`; or the qualified name of a class implementing `org.apache.kafka.common.serialization.Serializer` with a constructor without argument. The values are converted to the type of the serializer. `bytes` sends the bytes unchanged and any other value as a text. The properties are *optional* and default to `bytes`. +
+In Kotlin, the first two arguments of `produce`, which are *required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+keySerializer: string
+valueSerializer: json
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.kafka().produce(
+    Serdes.String().serializer(),
+    Serdes.String().serializer()
+) { ... }
+----
+--
+======
+
+a| *Records*: Records to send for each input. +
+In YAML and JSON, each record has the properties `topic` (required), `partition` (defaults to the one chosen by the partitioner), `key` (defaults to none), `value` (required) and `headers` (a map of texts or bytes, other values being written as texts, defaults to none), all templates that can use the variables `input` and `context`. +
+In Kotlin, a function receiving the step context and the input, and returning a list of `KafkaProducerRecord`, with `topic`, `partition`, `headers` (bytes by name), `key` and `value`. +
+*Required* in YAML and JSON, as `records` or with `forEach`. In Kotlin, without `records`, the step sends no record.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+records:
+  - topic: orders
+    key: "{{ input.record.key }}"
+    value: "processed-{{ input.record.value }}"
+    headers: { minion: "{{ context.minionId }}" }
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
 records { stepContext, input ->
-  listOf(
-    KafkaProducerRecord(
-      topic = "orders",
-      key = input.record.key,
-      value = "processed-${input.record.value}"
+    listOf(
+        KafkaProducerRecord(
+            topic = "orders",
+            key = input.record.key,
+            value = "processed-${input.record.value}",
+            headers = mapOf("minion" to stepContext.minionId.toByteArray())
+        )
     )
-  )
 }
 ----
+--
+======
 
+a| *Records for each item*: Creates a record for each item of a list, instead of `records`. In YAML and JSON, `forEach` is an expression returning a list, `as` the name of the variable containing the item, which defaults to `item`, and `record` the record created for each item, with the same properties as the items of `records`. In Kotlin, `records` builds the list from the items. +
+*Optional*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+forEach: input.orders
+as: order
+record:
+  topic: orders
+  key: "{{ order.id }}"
+  value: "{{ order }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+records { _, input ->
+    input.orders.map { order ->
+        KafkaProducerRecord(topic = "orders", key = order.id, value = order)
+    }
+}
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, defaults to the monitoring of the <<_kafka_defaults,defaults>>, or events and meters enabled.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
 |===
 
-=== Shared defaults for Kafka steps
-You can define defaults once in the scenario section or just after, and let all following Kafka steps inherit them.
+===== Output
 
+The step forwards its input under `input` and the meters of the sent records under `metrics`: `recordsCount`, `keysBytesSent` and `valuesBytesSent`.
+
+===== Examples
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - kafka.produce:
+      name: orders-producer
+      bootstrap: localhost:9092
+      clientName: producer-orders # <1>
+      keySerializer: int # <2>
+      valueSerializer: string
+      records: # <3>
+        - topic: processed-orders
+          key: "{{ input.record.key }}"
+          value: "processed-{{ input.record.value }}"
+----
+<1> Sets the name of the producer client.
+<2> Declares the serializers of the keys and of the values.
+<3> Builds one or more records for each consumed input.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.kafka()
+.produce( <1>
+    Serdes.Integer().serializer(),
+    Serdes.String().serializer()
+) {
+    name = "orders-producer"
+    bootstrap("localhost:9092")
+    clientName("producer-orders") <2>
+    records { stepContext, input -> <3>
+        listOf(
+            KafkaProducerRecord(
+                topic = "processed-orders",
+                key = input.record.key,
+                value = "processed-${input.record.value}"
+            )
+        )
+    }
+}
+----
+<1> Declares the serializers of the keys and of the values, required by `produce`.
+<2> Sets the name of the producer client.
+<3> Builds one or more `KafkaProducerRecord` for each consumed input.
+--
+======
+
+A record for each item of a list:
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - kafka.produce:
+      keySerializer: string
+      valueSerializer: json # <1>
+      forEach: input.orders # <2>
+      as: order
+      record:
+        topic: orders
+        key: "{{ order.id }}"
+        value: "{{ order }}"
+        headers: { source: "{{ context.minionId }}" }
+----
+<1> Sends the values in JSON.
+<2> Creates a record for each order of the input.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.kafka()
+.produce(
+    Serdes.String().serializer(),
+    Serdes.String().serializer()
+) {
+    records { stepContext, input ->
+        input.orders.map { order -> <1>
+            KafkaProducerRecord(
+                topic = "orders",
+                key = order.id,
+                value = objectMapper.writeValueAsString(order), <2>
+                headers = mapOf("source" to stepContext.minionId.toByteArray())
+            )
+        }
+    }
+}
+----
+<1> Creates a record for each order of the input.
+<2> Writes the values in JSON, with an `ObjectMapper` of your choice.
+--
+======
+
+Reference Documentation::
+Refer to the https://kafka.apache.org/documentation/[Apache Kafka documentation] for further configuration and parameter information.
+
+==== Kafka defaults
+
+The defaults apply to the steps `consume` and `produce`. The defaults are applied first, then the options of the step override them: the bootstrap servers of the step replace the ones of the defaults, the monitoring of the step only changes the options it sets, and the additional properties of the step are added to the ones of the defaults, replacing those with the same name.
+
+In Kotlin, the defaults apply to the Kafka steps declared after them. You can declare them in the configuration of the scenario, or on a step with `.kafka().defaults { ... }`.
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Bootstrap servers*: Bootstrap servers of the cluster. +
+*Optional*, defaults to `localhost:9092`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+bootstrap: kafka-1:9092,kafka-2:9092
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+bootstrap("kafka-1:9092", "kafka-2:9092")
+----
+--
+======
+
+a| *Additional properties*: Properties of the Kafka clients, consumers and producers. In YAML and JSON, the values are texts. +
+*Optional*, defaults to none.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+properties: { security.protocol: PLAINTEXT }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+properties("security.protocol" to "PLAINTEXT")
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the Kafka steps. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring {
+    events = true
+    meters = true
+}
+----
+--
+======
+|===
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+scenario:
+  name: my-scenario
+  defaults:
+    kafka:
+      bootstrap: "{{ config('kafka.bootstrap') }}" # <1>
+      properties: { security.protocol: PLAINTEXT } # <2>
+load:
+  - kafka.consume:
+      topics: [ orders ] # <3>
+      groupId: orders-group
+      flatten: true
+----
+<1> Bootstrap servers of all the Kafka steps.
+<2> Properties of all the Kafka clients.
+<3> The step relies on the bootstrap servers and the properties of the defaults.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 scenario {
-  kafka().defaults { <1>
-    bootstrap("localhost:9092")
-    properties("security.protocol" to "PLAINTEXT")
-  }
+    kafka().defaults {
+        bootstrap("localhost:9092") <1>
+        properties("security.protocol" to "PLAINTEXT") <2>
+    }
 }
+    .start()
+    .kafka()
+    .consume { <3>
+        topics("orders")
+        groupId("orders-group")
+    }
 ----
-<1> Defaults are applied to subsequent Kafka `consume` and `produce` steps in the same scenario. Individual steps can still override values.
+<1> Bootstrap servers of the following Kafka steps.
+<2> Properties of the following Kafka clients.
+<3> The step relies on the bootstrap servers and the properties of the defaults.
+--
+======
 
-== Analytics
+== Publishers
 
 QALIPSIS can publish the meters and events collected during a campaign to Apache Kafka through dedicated publishers.
 
@@ -351,12 +970,12 @@ a|Name of the field used to carry the timestamp in the serialized records. +
 *Default Value:* `timestamp`
 
 |`meters.export.kafka.serializer`
-a|Identifier of the serializer used to encode the meters. +
+a|Identifier of the serializer used to encode the meters: `json` or `protobuf`. +
 *Data Type:* String +
 *Default Value:* `json`
 
 |`meters.export.kafka.linger-ms`
-a|Maximum time, in milliseconds, the producer waits before sending a batch even if it is not full. +
+a|Maximum time, in milliseconds, the producer waits before sending a batch even if it is not full. The property `meters.export.kafka.linger.ms`, when set, takes precedence. +
 *Data Type:* Positive long +
 *Default Value:* `1000`
 
@@ -386,6 +1005,7 @@ events:
       min-level: INFO
       bootstrap: localhost:9092
       topic: qalipsis-events
+      serializer: json
       duration-as-nano: false
       linger-period: 1s
       batch-size: 2000
@@ -421,6 +1041,11 @@ a|Comma‑separated list of bootstrap servers used by the Kafka producer (`boots
 a|Name of the Kafka topic where the event records are produced. +
 *Data Type:* String +
 *Default Value:* `qalipsis-events`
+
+|`events.export.kafka.serializer`
+a|Identifier of the serializer used to encode the events: `json` or `protobuf`. +
+*Data Type:* String +
+*Default Value:* `json`
 
 |`events.export.kafka.duration-as-nano`
 a|Exports event durations as nanoseconds when set to `true`, otherwise converts them to milliseconds. +

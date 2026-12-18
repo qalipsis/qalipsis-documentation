@@ -1,7 +1,9 @@
 = MongoDB plugin [.badge.oss]## ##[.badge.commercial]## ##[.badge.cloud]## ##
+:page-toclevels: 3
 
 == Overview
-The MongoDB plugin connects QALIPSIS to https://mongodb.com/[MongoDb].
+
+The MongoDB plugin connects QALIPSIS to https://mongodb.com/[MongoDB], to poll, save and search documents.
 
 Technology addressed::
 MongoDB: https://mongodb.com/[]
@@ -12,66 +14,693 @@ Dependency::
 Namespace in scenario::
 `mongodb()`
 
+Steps in YAML and JSON::
+`mongodb.poll`, `mongodb.save`, `mongodb.search`, defaults `mongodb`.
+
 Client library::
 MongoDB Reactive Streams Driver: refer to https://www.mongodb.com/docs/drivers/reactive-streams/[MongoDB Java Reactive Streams].
 
+Example scenarios combining the MongoDB steps are provided on https://github.com/qalipsis/qalipsis-examples/tree/master/mongodb[GitHub].
+
+Each step below is described with its configuration, its output and its examples, in YAML or JSON and in Kotlin side by side. In a xref:develop-scenarios/declarative-scenarios.adoc[declarative scenario], the options are written as properties, whose values can be xref:develop-scenarios/declarative-scenarios.adoc#_expressions[expressions]. Select your format once in any example, and it applies to all of them.
+
+The defaults of the plugin are written once in the scenario and apply to all the following MongoDB steps, which can still override them. They are described in <<_mongodb_defaults>>.
+
 == Supported steps
 
-=== Poll step
-The `poll` step within the MongoDB plugin polls the newest records from a database collection, with a delay between each execution.
+=== Document steps
+
+The document steps read and write the documents of MongoDB collections: `poll` periodically fetches the new documents of a collection, `save` inserts documents, and `search` finds documents for each input.
+
+==== Poll step
+
+The `poll` step periodically fetches the newest documents of a collection, with a delay between each poll, and provides them to the next steps.
 
 Ancestor::
 Scenario
 
 Functionality::
-The `poll` step is created only once in a scenario;  it is then used throughout the scenario as called. The `poll` step within the MongoDB plugin uses a strategy of "delivered at least once".
+* The `poll` step is a singleton step: it is executed once for all the minions and provides its records to them, see <<_poll_step_configuration,Distribution of the records>>.
+* The documents are sorted, the tie-breaker being the first sorting field. The last polled value of the tie-breaker limits the documents of the next poll, so that the same documents are not fetched repeatedly.
+* The step uses a strategy of "delivered at least once": when a document already received is received again, it is skipped with the ones before it.
 
-Example::
+[[_poll_step_configuration]]
+===== Configuration
+
+The connection is set in `connect`, which is optional in Kotlin as in YAML and JSON. The `connect` of a step replaces the one of the <<_mongodb_defaults,defaults>> as a whole. Without defaults nor `connect`, the step connects to `mongodb://localhost:27017`. The same options of the connection apply to all the MongoDB steps.
+
+In Kotlin, `connect` is a function returning a client of the MongoDB Reactive Streams driver, created with all the settings of the driver. In YAML and JSON, `connect` is an object with the options below.
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection string*: Connection string of MongoDB, which may contain the credentials. In Kotlin, pass it to `MongoClients.create`. +
+*Required* in `connect`.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+connect:
+  connectionString: mongodb://localhost:27017
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    MongoClients.create("mongodb://localhost:27017")
+}
+----
+--
+======
+
+a| *User*: Name of the user to authenticate. In Kotlin, set the credential in the settings of the client. +
+*Optional*, defaults to the user of the connection string.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  connectionString: mongodb://localhost:27017
+  username: James23
+  password: "{{ secret('mongodb-password') }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    MongoClients.create(
+        MongoClientSettings.builder()
+            .applyConnectionString(ConnectionString("mongodb://localhost:27017"))
+            .credential(MongoCredential.createCredential("James23", "admin", password.toCharArray()))
+            .build()
+    )
+}
+----
+--
+======
+
+a| *Password*: Password of the user. In YAML and JSON, preferably read it from a secret. +
+*Required* with the user.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  connectionString: mongodb://localhost:27017
+  username: James23
+  password: "{{ secret('mongodb-password') }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+MongoCredential.createCredential("James23", "admin", password.toCharArray())
+----
+--
+======
+
+a| *Authentication database*: Database where the user is defined. +
+*Optional*, defaults to `admin`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  connectionString: mongodb://localhost:27017
+  username: James23
+  password: "{{ secret('mongodb-password') }}"
+  authenticationDatabase: iot
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+MongoCredential.createCredential("James23", "iot", password.toCharArray())
+----
+--
+======
+
+a| *Database*: Name of the database. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+database: iot
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+search {
+    database = "iot"
+}
+----
+--
+======
+
+a| *Collection*: Name of the collection. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+collection: batteryState
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+search {
+    collection = "batteryState"
+}
+----
+--
+======
+
+a| *Query*: Filter selecting the documents, written as a BSON object in YAML and JSON, as a `Document` in Kotlin. +
+*Optional*, defaults to all the documents.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+query: { status: active }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+search {
+    query = Document("status", "active")
+}
+----
+--
+======
+
+a| *Sorting*: Sorting of the documents, as the order (`ASC` or `DESC`) by field, in the order of the fields. It contains at least one field, the first one being the tie-breaker. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+sort: { timestamp: ASC, deviceId: ASC }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+search {
+    sort = linkedMapOf("timestamp" to Sorting.ASC, "deviceId" to Sorting.ASC)
+}
+----
+--
+======
+
+a| *Tie-breaker*: Field whose last polled value limits the documents of the next poll. It must be the first field of the sorting, and always have a value. +
+*Optional* in YAML and JSON, defaults to the first field of the sorting. *Required* in Kotlin.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+tieBreaker: timestamp
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+search {
+    tieBreaker = "timestamp"
+}
+----
+--
+======
+
+a| *Poll delay*: Delay between the end of a poll and the start of the next one. In Kotlin, as a `Duration` or in milliseconds. +
+*Optional*, defaults to 10 seconds.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+pollDelay: 1s
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+pollDelay(Duration.ofSeconds(1))
+// or, in milliseconds
+pollDelay(1000L)
+----
+--
+======
+
+a| *Flatten*: Provides the records one by one to the next step, instead of a batch for each poll. +
+*Optional*, defaults to a batch for each poll.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+flatten: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+mongodb().poll { ... }.flatten()
+----
+--
+======
+
+a| *Distribution of the records*: How the records are provided to the minions: `UNICAST` (each record to a single minion), `BROADCAST` (each record to all the minions) or `LOOP` (all the records again and again to the minions). See xref:develop-scenarios/scenario.adoc#_data_distribution_from_the_singleton_step_to_the_load_minions[Data distribution from the singleton step to the load minions] and xref:plugins/plugins.adoc#singletonconfiguration-parameters[Singleton configuration parameters]. +
+*Optional*, defaults to `UNICAST` with an unlimited buffer.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+singleton: { type: BROADCAST, bufferSize: 100 }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+broadcast(bufferSize = 100)
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+The step provides a batch for each poll, with the polled records under `records` and the meters of the poll under `meters`: `fetchedRecords` and `timeToResult`.
+
+Each record contains `value`, the document as a map of the fields by name, `id` (identifier `_id` of the document), `source` (database and collection, as `database.collection`), `offset` (position of the record in QALIPSIS) and `receivingInstant`. With `flatten`, the records are provided one by one.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - mongodb.poll: # <1>
+      name: poll
+      connect: # <2>
+        connectionString: mongodb://localhost:27017
+        username: James23
+        password: "{{ secret('mongodb-password') }}"
+      database: iot # <3>
+      collection: batteryState
+      sort: { deviceId: ASC } # <4>
+      tieBreaker: deviceId # <5>
+      pollDelay: 1s # <6>
+      flatten: true # <7>
+  - verify: input.value.batteryLevel >= 0 # <8>
+----
+<1> Creates a poll step.
+<2> Connects to MongoDB, the password being preferably read from a secret.
+<3> Sets the database and the collection. Without `query`, all the documents are selected.
+<4> Sorts the documents by `deviceId` in ascending order.
+<5> Sets the tie-breaker, which defaults to the first field of `sort`.
+<6> Waits one second between two polls.
+<7> Provides one record at a time.
+<8> Reads the fields of the document from `input.value`.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
-mongodb().poll {
+mongodb().poll { <1>
     name = "poll"
-    connect { <1>
+    connect { <2>
         MongoClients.create("mongodb://James23:SantaFe1987@localhost:27017")
     }
-    search { <2>
+    search { <3>
         database = "iot"
         collection = "batteryState"
         query = Document()
-        sort = linkedMapOf("deviceId" to Sorting.ASC) <3>
-        tieBreaker = "deviceId" <4>
+        sort = linkedMapOf("deviceId" to Sorting.ASC) <4>
+        tieBreaker = "deviceId" <5>
     }
-    pollDelay(Duration.ofSeconds(1)) <5>
+    pollDelay(Duration.ofSeconds(1)) <6>
+}.flatten() <7>
+.verify { record -> <8>
+    assertThat(record.value["batteryLevel"]).isNotNull()
 }
 ----
-<1> Create a MongoDB reactive client using the connection string.
-<2> Configure the search parameters. `database` and `collection` identify the target.
-<3> Order results by `deviceId` ascending.
-<4> Configure name of the field used to track the last-seen value.
-<5> Wait one second between poll executions.
+<1> Create a poll step.
+<2> Create a client of the MongoDB Reactive Streams driver with the connection string.
+<3> Set the database, the collection and the query.
+<4> Sort the documents by `deviceId` in ascending order.
+<5> Set the tie-breaker, which has to be the first field of `sort`.
+<6> Wait one second between two polls.
+<7> Provide one `MongoDbRecord` at a time.
+<8> Read the fields of the document from `value`.
+--
+======
 
-//-
 Tips::
 * Use the `poll` step with a join operator if you need to verify the values saved by your tested system in the database.
-* `sort` and `tieBreaker` are both required. The `tieBreaker` field name must be the first key in `sort`.
-* The latest known value for `tieBreaker` is used to filter out records already received from the database.
+* Choose a tie-breaker that always has a value in the documents, such as a timestamp.
 
-//-
 Reference Documentation::
-Refer to the https://www.mongodb.com/docs/[Mongodb] documentation for further parameter and configuration information.
+Refer to the https://www.mongodb.com/docs/[MongoDB] documentation for further parameter and configuration information.
 
-=== Save step
-The `save` step within the MongoDB plugin persists a batch of documents into MongoDB.
+==== Save step
+
+The `save` step inserts documents into a MongoDB collection.
 
 Ancestor::
 Step
 
 Functionality::
-The `save` step's input and step context are used to generate the database name, collection name, and list of `Document` objects, which are then inserted into the database.
+* For each input, the step creates the name of the database, the name of the collection and the documents from the input and the step context, and inserts the documents.
+* The input is forwarded to the next step with the meters of the operation.
 
-Example::
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection to MongoDB, with the same options as the <<_poll_step_configuration,poll step>>. It replaces the connection of the <<_mongodb_defaults,defaults>> as a whole. +
+*Optional*, defaults to `mongodb://localhost:27017`.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+connect:
+  connectionString: mongodb://localhost:27017
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    MongoClients.create("mongodb://localhost:27017")
+}
+----
+--
+======
+
+a| *Database*: Name of the database. In YAML and JSON, a template using the variables `input` and `context`. In Kotlin, a function of the step context and the input. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+database: iot
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+query {
+    database { stepContext, input -> "iot" }
+}
+----
+--
+======
+
+a| *Collection*: Name of the collection. In YAML and JSON, a template using the variables `input` and `context`. In Kotlin, a function of the step context and the input. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+collection: "{{ input.collection }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+query {
+    collection { stepContext, input -> input.collection }
+}
+----
+--
+======
+
+a| *Documents*: Documents to insert for each input. +
+In YAML and JSON, each item of `records` has the property `document`, the document to insert, as an object whose values can be templates using the variables `input` and `context`. +
+In Kotlin, a function receives the step context and the input, and returns a list of `Document`. +
+*Required*, `records` or `forEach` in YAML and JSON.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+records:
+  - document: { deviceId: "{{ input.deviceId }}", batteryLevel: "{{ input.batteryLevel }}" }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+query {
+    documents { stepContext, input ->
+        listOf(Document(mapOf("deviceId" to input.deviceId, "batteryLevel" to input.batteryLevel)))
+    }
+}
+----
+--
+======
+
+a| *Documents for each item*: In YAML and JSON, a document created for each item of the list returned by the expression `forEach`, instead of `records`. The item is available in the templates as the variable named by `as`, `item` by default. `record` has the same property `document` as the items of `records`. In Kotlin, build the list of documents in `documents`. +
+*Optional*, instead of `records`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+forEach: input.moves
+as: move
+record:
+  document: { timestamp: "{{ toInstant(move.timestamp) }}", action: IN, username: "{{ move.username }}" }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+query {
+    documents { _, input ->
+        input.moves.map { move ->
+            Document(mapOf("timestamp" to move.timestamp, "action" to "IN", "username" to move.username))
+        }
+    }
+}
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+The step forwards the input under `input` and the meters of the operation under `meters`: `savedRecords`, `failedRecords` and `timeToResult`.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - mongodb.save: # <1>
+      name: save
+      connect: # <2>
+        connectionString: mongodb://localhost:27017
+        username: James23
+        password: "{{ secret('mongodb-password') }}"
+      database: iot # <3>
+      collection: batteryState # <4>
+      records: # <5>
+        - document: "{{ input }}"
+  - verify: input.meters.failedRecords == 0 # <6>
+----
+<1> Creates a save step, after any preceding step.
+<2> Connects to MongoDB.
+<3> Sets the name of the database, which can depend on `context` or `input`.
+<4> Sets the name of the collection, which can depend on `context` or `input`.
+<5> Lists the documents to insert: here the input, which has to be an object, is saved as a document.
+<6> Verifies that all the documents were saved.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 .mongodb() <1>
@@ -92,34 +721,241 @@ Example::
         }
     }
 }
+.verify { result -> <7>
+    assertThat(result.meters.failedRecords).isEqualTo(0)
+}
 ----
-<1> Wraps the preceding step into the MongoDB plugin namespace. Required before any MongoDB step.
-<2> Create a MongoDB reactive client using the connection string.
-<3> Configure the save query. All three sub-functions (`database`, `collection`, `documents`) receive the step context and the input value from the previous step.
-<4> Returns the name of the target database. Can be dynamic based on `ctx` or `input`.
-<5> Returns the name of the target collection. Can be dynamic based on `ctx` or `input`.
-<6> Builds the list of `Document` objects to insert; the input object is serialized to JSON and parsed into a BSON `Document`.
+<1> Enter the MongoDB namespace, required before any MongoDB step.
+<2> Create a client of the MongoDB Reactive Streams driver with the connection string.
+<3> Configure the insertion. The functions `database`, `collection` and `documents` receive the step context and the input from the previous step.
+<4> Return the name of the database, which can depend on `stepContext` or `input`.
+<5> Return the name of the collection, which can depend on `stepContext` or `input`.
+<6> Build the list of documents to insert: the input is serialized to JSON and parsed into a BSON `Document`.
+<7> Verify that all the documents were saved.
+--
+======
 
-//-
 Tips::
 * Use the `save` step after a `collect` step in order to reduce the number of queries executed onto the database and to reduce the load your scenario generates on the test system.
-* The `save` step is extremely flexible; database, collection and documents may depend on the context and input value received from the previous step.
+* The `save` step is extremely flexible: the database, the collection and the documents may depend on the context and on the input received from the previous step.
 
-//-
 Reference Documentation::
-Refer to the  https://www.mongodb.com/docs/[Mongodb] documentation for further parameter and configuration information.
+Refer to the https://www.mongodb.com/docs/[MongoDB] documentation for further parameter and configuration information.
 
-=== Search step
-The `search` step within the MongoDB plugin searches records in the database using a search query.
+==== Search step
+
+The `search` step searches documents in a MongoDB collection, with a query built for each input.
 
 Ancestor::
 Step
 
 Functionality::
-The `search` step's input and step context are used to generate a query document. The matching results are wrapped in a `MongoDBSearchResult` and forwarded to the next step(s). Access the result documents via `result.documents: List<Document>`.
+* For each input, the step creates the name of the database, the name of the collection, the query and the sorting from the input and the step context, and searches the matching documents.
+* The input is forwarded to the next step with the found documents and the meters of the search.
 
-Example::
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection to MongoDB, with the same options as the <<_poll_step_configuration,poll step>>. It replaces the connection of the <<_mongodb_defaults,defaults>> as a whole. +
+*Optional*, defaults to `mongodb://localhost:27017`.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+connect:
+  connectionString: mongodb://localhost:27017
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    MongoClients.create("mongodb://localhost:27017")
+}
+----
+--
+======
+
+a| *Database*: Name of the database. In YAML and JSON, a template using the variables `input` and `context`. In Kotlin, a function of the step context and the input. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+database: iot
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+search {
+    database { stepContext, input -> "iot" }
+}
+----
+--
+======
+
+a| *Collection*: Name of the collection. In YAML and JSON, a template using the variables `input` and `context`. In Kotlin, a function of the step context and the input. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+collection: batteryState
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+search {
+    collection { stepContext, input -> "batteryState" }
+}
+----
+--
+======
+
+a| *Query*: Filter selecting the documents. In YAML and JSON, a BSON object whose values can be templates using the variables `input` and `context`. In Kotlin, a function of the step context and the input, returning a `Document`. +
+*Optional*, defaults to all the documents.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+query:
+  username: "{{ input.username }}"
+  timestamp: { $gte: "{{ toInstant(input.since) }}" }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+search {
+    query { stepContext, input ->
+        Document(mapOf("username" to input.username, "timestamp" to Document("\$gte", input.since)))
+    }
+}
+----
+--
+======
+
+a| *Sorting*: Sorting of the documents, as the order (`ASC` or `DESC`) by field, in the order of the fields. In YAML and JSON, an object that can be a template. In Kotlin, a function of the step context and the input. +
+*Optional*, defaults to no sorting.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+sort: { timestamp: DESC }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+search {
+    sort { stepContext, input -> linkedMapOf("timestamp" to Sorting.DESC) }
+}
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+The step forwards the input under `input`, the found documents under `documents` and the meters of the search under `meters`: `fetchedRecords` and `timeToResult`. In YAML and JSON, each document is a map of the fields by name. In Kotlin, `documents` is a list of `Document`.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - mongodb.search: # <1>
+      name: search
+      connect: # <2>
+        connectionString: mongodb://localhost:27017
+        username: James23
+        password: "{{ secret('mongodb-password') }}"
+      database: iot # <3>
+      collection: batteryState # <4>
+      query: # <5>
+        deviceId: "{{ input.deviceId }}"
+        timestamp: "{{ toMillis(toInstant(input.timestamp)) / 1000 }}"
+  - verify: input.documents.size() > 0 # <6>
+----
+<1> Creates a search step, after any preceding step.
+<2> Connects to MongoDB.
+<3> Sets the name of the database.
+<4> Sets the name of the collection.
+<5> Filters the documents with a BSON object, whose fields are populated from the input.
+<6> Reads the found documents from `input.documents`.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 .mongodb() <1>
@@ -141,275 +977,151 @@ Example::
         }
     }
 }
+.verify { result -> <7>
+    assertThat(result.documents).isNotEmpty()
+}
 ----
-<1> Wraps the preceding step into the MongoDB plugin namespace. Required before calling `.search {}`.
-<2> Create a MongoDB reactive client using the connection string.
-<3> Configure the search query parameters. Each sub-function receives the step context and the input from the previous step, allowing fully dynamic queries.
-<4> Returns the name of the target database.
-<5> Returns the name of the target collection.
-<6> Builds the BSON `Document` used as the query filter. Fields are populated from the current step input.
+<1> Enter the MongoDB namespace, required before calling `search`.
+<2> Create a client of the MongoDB Reactive Streams driver with the connection string.
+<3> Configure the search. Each function receives the step context and the input from the previous step, so that the search is fully dynamic.
+<4> Return the name of the database.
+<5> Return the name of the collection.
+<6> Build the BSON `Document` used as filter, whose fields are populated from the input.
+<7> Read the found documents from `documents`.
+--
+======
 
 Tip::
-Use the `search` step after a `collect()` step in order to reduce the number of queries executed onto the database and to reduce the load the scenario generates on the test system.
+Use the `search` step after a `collect` step in order to reduce the number of queries executed onto the database and to reduce the load the scenario generates on the test system.
 
 Reference Documentation::
-Refer to the  https://www.mongodb.com/docs/[Mongodb] documentation for further parameter and configuration information.
+Refer to the https://www.mongodb.com/docs/[MongoDB] documentation for further parameter and configuration information.
 
-== Configuration
+==== MongoDB defaults
 
-=== DSL parameters
-Available parameters are described in the table below.
+The defaults apply to all the MongoDB steps: `poll`, `save` and `search`. They are written once in the scenario, before the steps that use them, and the steps can still override them. When a step is created, the defaults are applied first, then the options of the step override them: a `connect` in the step replaces the connection of the defaults as a whole, and a `monitoring` in the step only replaces the values it sets.
 
-[cols="1,4" options="header"]
+In Kotlin, you can also call `defaults` on a step, such as `.mongodb().defaults { ... }`: the options are then merged into the existing defaults, for the steps created after it.
+
+[cols="1", options="header"]
 |===
-| *Parameter*
-| *Description*
+| Option
 
+a| *Connection*: Connection of the MongoDB steps, with the same options as their `connect`, described in the <<_poll_step_configuration,poll step>>. +
+*Optional*, defaults to `mongodb://localhost:27017`.
 
-| `connect`
-a| Configures the connection to https://mongodb.com/[MongoDb]. +
-*Applicable Steps:* Poll, Save, Search +
-*Optional/Required:* Required +
-*Data Type:* Lambda within which a MongoDB reactive client is created and returned. The lambda receives the step context and the input from the previous step, allowing dynamic configuration of the connection based on scenario data. +
-*Default Value:* N/A +
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  connectionString: "{{ config('mongodb.url') }}"
+  username: shop
+  password: "{{ secret('mongodb-password') }}"
+----
+--
 
-.Example
+Kotlin::
++
+--
 [source,kotlin]
 ----
 connect {
-    MongoClients.create("mongodb://James23:SantaFe1987@localhost:27017")
+    MongoClients.create("mongodb://shop:password@localhost:27017")
 }
 ----
+--
+======
 
-| `query`
-a| Specifies a document respecting the requirements of the target database.  +
-*Applicable Step:* Save +
-*Optional/Required:* Required +
-*Data Type:* Lambda that takes step context and input and returns a document. +
-*Default Value:* N/A +
+a| *Monitoring*: Events and meters published by all the MongoDB steps. +
+*Optional*, events and meters enabled by default.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
-query {
-    database { stepContext, input ->
-        "iot"
-    }
-    collection { stepContext, input ->
-        "batteryState"
-    }
-    documents { stepContext, input ->
-        listOf(Document.parse(objectMapper.writeValueAsString(input)))
-    }
+monitoring {
+    events = true
+    meters = true
 }
 ----
-
-| `search`
-a| Configures the search parameters block. The shape of the block differs between Poll and Search. +
-*Applicable Steps:* Poll, Search +
-*Optional/Required:* Required +
-*Data Type:* +
-    Poll: Lambda with receiver `MongoDbSearchConfiguration` +
-    Search: Lambda with receiver `MongoDbQueryConfiguration<I>` +
-*Default Value:* N/A +
-
-.Example (poll)
-[source,kotlin]
-----
-
-search {
-    database = "iot"
-    collection = "batteryState"
-    query = Document()
-    sort = linkedMapOf("deviceId" to Sorting.ASC)
-    tieBreaker = "deviceId"
-}
-----
-
-.Example (search)
-[source,kotlin]
-----
-search {
-    database { stepContext, input -> "iot" }
-    collection { stepContext, input -> "batteryState" }
-    query { stepContext, input ->
-        Document(
-            mapOf(
-                "deviceId" to input.deviceId,
-                "timestamp" to input.timestamp.epochSecond
-            )
-        )
-    }
-}
-----
-
-| `search.database`
-a| The name of the MongoDB database to target. +
-*Applicable Steps:* Poll, Search +
-*Optional/Required:* Required +
-*Data Type:* +
-    Poll: `String` +
-    Search: Lambda that takes step context and input and returns a `String` +
-*Default Value:* +
-Poll: `""` +
-Search: `{ stepContext, input -> "" }` +
-
-.Example (Poll)
-[source,kotlin]
-----
-search {
-    database = "iot"
-}
-----
-
-.Example (Search)
-[source,kotlin]
-----
-search {
-    database { stepContext, input -> "iot" }
-}
-----
-
-| `search.collection`
-a| The name of the MongoDB collection to target within the database. +
-*Applicable Steps:* Poll, Search +
-*Optional/Required:* Required +
-*Data Type:* +
-Poll: `String` +
-Search: Lambda that takes step context and input and returns a `String` +
-*Default Value:* +
-Poll: `""` +
-Search: `{ stepContext, input -> "" }` +
-
-.Example (Poll)
-[source,kotlin]
-----
-search {
-    collection = "batteryState"
-}
-----
-
-.Example (Search)
-[source,kotlin]
-----
-search {
-    collection { stepContext, input -> "batteryState" }
-}
-----
-
-| `search.query`
-a| The BSON filter document used to match records. In Poll, assigned directly as a `Document`. In Search, computed per execution from the step context and input. +
-*Applicable Steps:* Poll, Search +
-*Optional/Required:* Optional +
-*Data Type:* +
-Poll: `Document` +
-Search: Lambda that takes step context and input and returns a `Document` +
-*Default Value:* +
-Poll: `Document()` +
-Search: `{ stepContext, input -> Document() }` +
-
-.Example (Poll)
-[source,kotlin]
-----
-search {
-    query = Document("status", "active")
-}
-----
-
-.Example (Search)
-[source,kotlin]
-----
-search {
-    query { stepContext, input ->
-        Document(
-            mapOf(
-                "deviceId" to input.deviceId,
-                "timestamp" to input.timestamp.epochSecond
-            )
-        )
-    }
-}
-----
-
-| `search.sort`
-a| Defines the ordering of results. In Poll, `sort` is a plain `LinkedHashMap` property that must contain at least one entry and whose first key must match `tieBreaker`. In Search, `sort` is a suspend lambda function returning a `LinkedHashMap`. +
-*Applicable Steps:* Poll, Search +
-*Optional/Required:* Required (Poll, `@NotEmpty`); Optional (Search, defaults to empty map) +
-*Data Type:* +
-Poll: `LinkedHashMap<String, Sorting>` +
-Search: Lambda that takes step context and input and returns a `LinkedHashMap<String, Sorting>` +
-*Default Value:* +
-Poll: N/A  +
-Search: `{ stepContext, input -> linkedMapOf() }` +
-
-.Example (Poll)
-[source,kotlin]
-----
-search {
-    sort = LinkedMapOf("deviceId" to Sorting.ASC)
-}
-----
-
-.Example (Search)
-[source,kotlin]
-----
-search {
-    sort { stepContext, input ->
-        linkedMapOf("timestamp" to Sorting.DESC)
-    }
-}
-----
-
-| `search.tieBreaker`
-a| Name of the field used to track the last-seen value for polling. The next poll fetches the records whose `tieBreaker` field value is greater than or equal to (or less than or equal to, if sorted descending) the last polled value, and skips those already received with that value. Must be the first field listed in `sort`. +
-*Applicable Step:* Poll +
-*Optional/Required:* Required +
-*Data Type:* `String` +
-*Default Value:* "" empty string +
-
-.Example
-[source,kotlin]
-----
-search {
-    tieBreaker = "timestamp"
-}
-----
-
-
-| `pollDelay`
-a| Delay between two polling executions. Accepts either a `java.time.Duration` or a `Long` value in milliseconds via two separate overloads. +
-*Applicable Step:* Poll +
-*Optional/Required:* Optional +
-*Data Type:* Function that accepts either a `Duration` or milliseconds as `Long` +
-*Default Value:* `Duration.ofSeconds(10)` +
-
-.Example
-[source,kotlin]
-----
-pollDelay(Duration.ofSeconds(1)) or pollDelay(1000L)
-----
-
-| `singletonConfiguration`
-a| Configures how polled results are delivered to scenario minions. +
-Refer to xref:plugins/plugins.adoc#singletonconfiguration-parameters[SingletonConfiguration parameters] for details on strategies and examples of usage.
-
+--
+======
 |===
 
-=== Shared defaults for MongoDB steps
-You can define defaults once in the scenario section or just after, and let all following MongoDB steps inherit them.
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+scenario:
+  name: my-scenario
+  defaults:
+    mongodb:
+      connect: # <1>
+        connectionString: "{{ config('mongodb.url') }}"
+        username: shop
+        password: "{{ secret('mongodb-password') }}"
+      monitoring: { events: false, meters: true } # <2>
+load:
+  - mongodb.poll:
+      database: shop # <3>
+      collection: moves
+      query: { action: IN }
+      sort: { timestamp: ASC }
+      flatten: true
+----
+<1> Connection of all the MongoDB steps.
+<2> Monitoring of all the MongoDB steps.
+<3> The step uses the connection and the monitoring of the defaults.
+--
 
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 scenario {
-  mongodb().defaults { <1>
-    connect {
-      MongoClients.create("mongodb://user:password@localhost:27017")
+  mongodb().defaults {
+    connect { <1>
+      MongoClients.create("mongodb://shop:password@localhost:27017")
     }
-    monitoring {
-      events = true
+    monitoring { <2>
+      events = false
       meters = true
     }
   }
 }
+// ...
+mongodb().poll {
+    search { <3>
+        database = "shop"
+        collection = "moves"
+        query = Document("action", "IN")
+        sort = linkedMapOf("timestamp" to Sorting.ASC)
+        tieBreaker = "timestamp"
+    }
+}.flatten()
 ----
-<1> Defaults are applied to subsequent MongoDB steps in the same scenario. Individual steps can still override values.
+<1> Connection of all the MongoDB steps.
+<2> Monitoring of all the MongoDB steps.
+<3> The step uses the connection and the monitoring of the defaults.
+--
+======

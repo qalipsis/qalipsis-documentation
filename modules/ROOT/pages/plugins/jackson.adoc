@@ -1,10 +1,12 @@
 = Jackson plugin [.badge.oss]## ##[.badge.commercial]## ##[.badge.cloud]## ##
+:page-toclevels: 3
 
 == Overview
-The Jackson plugin supports reading a (https://github.com/FasterXML/jackson[JSON, XML or CSV]) file and converting the data to an object, as well as serializing the records of a scenario to JSON and deserializing them from JSON.
+
+The Jackson plugin reads https://github.com/FasterXML/jackson[JSON, XML or CSV] resources and converts their data to maps, lists or objects. It also serializes the records of a scenario to JSON and deserializes them from JSON.
 
 Technologies addressed::
-https://github.com/FasterXML/jackson[Class JsonMapper]
+* JSON, XML and CSV, with https://github.com/FasterXML/jackson[Jackson]
 
 Dependency::
 `io.qalipsis.plugin:qalipsis-plugin-jackson`
@@ -12,412 +14,1538 @@ Dependency::
 Namespace in scenario::
 `jackson()`
 
+Steps in YAML and JSON::
+`jackson.csvToMap`, `jackson.csvToList`, `jackson.jsonToMap`.
+
 Client library::
 JsonMapper: refer to http://fasterxml.github.io/jackson-databind/javadoc/2.11/com/fasterxml/jackson/databind/json/JsonMapper.html[FasterXML].
 
+Each step below is described with its configuration, its output and its examples, in YAML or JSON and in Kotlin side by side. In a xref:develop-scenarios/declarative-scenarios.adoc[declarative scenario], the options are written as properties, whose values can be xref:develop-scenarios/declarative-scenarios.adoc#_expressions[expressions]. Select your format once in any example, and it applies to all of them.
+
 == Supported steps
 
-=== csvToMap and csvToObject
-The `csvToMap` step reads a CSV resource (file, classpath resource, or URL) and returns each row as a `Map` keyed by column name. The `csvToObject` step reads the same resource and deserializes each row directly into a typed object.
+=== Read steps
+
+The read steps read a resource, from a file, the class path or a URL, and provide each of its rows or items as a record: `csvToMap`, `csvToList` and `csvToObject` read CSV, `jsonToMap` and `jsonToObject` read JSON, and `xmlToObject` reads XML.
+
+Only one location of the resource (`file`, `classpath` or `url`) is allowed for each read step.
+
+==== CSV to map step
+
+The `csvToMap` step reads a CSV resource and provides each row as a map, keyed by the names of the columns.
 
 Ancestor::
-Step
+Scenario or Step
 
 Functionality::
-The `csvToMap` step converts each CSV row to a `Map` and pushes it to the next step. +
-The `csvToObject` step maps each CSV row to an instance of the specified target class and pushes it to the next step.
+* The `csvToMap` step converts each CSV row to a map, whose values are converted according to the configuration of the columns, and pushes it to the next step.
+* By default, the step runs in the workflow of the minions: each execution provides the next row of the resource. Choose another <<_csv_to_map_configuration,distribution>> to read the resource once and share its rows among the minions.
 
-Example(csvToMap):: +
-[source,kotlin,linenumbers]
-----
-jackson().csvToMap {
-   classpath("battery-levels.csv")
-   escapeChar('E')
-   quoteChar('"')
-   columnSeparator(';')
-   withHeader()
-   allowComments()
-   header {
-      column("1st value").double()
-      column("2nd value").string().array(",")
-      column("3rd value").string(true)
-      column("4th value").string(true)
-   }
-}
-----
+[[_csv_to_map_configuration]]
+===== Configuration
 
-Example (csvToObject)::
-[source,kotlin,linenumbers]
-----
-jackson()
-.csvToObject(BatteryState::class) {
-   classpath("battery-levels.csv")
-   header {
-      column("deviceId")
-      column("timestamp")
-      column("batteryLevel").integer()
-   }
-   unicast()
-}
-----
-
-Tip::
-Only one path (`classpath(path)`, `file(path)`, or `url(url)`) to the resource is allowed for each `csvToObject` or `csvToMap` step.
-
-=== csvToList
-The `csvToList` step within the Jackson plugin reads a CSV resource (classpath, file, or url) and returns each item as a `List` of values, preserving column order. Use `csvToList` when a positional list of values per row is preferred over a `Map` or a typed object.
-
-Ancestor::
-Step
-
-Functionality::
-The `csvToList` step converts each CSV row to a list and pushes that list to the next step. 
-
-Rows are converted as: +
-* `List<String>`: Each row emitted with no header parsing. +
-* `List<Any>`: Each row emitted with parsed types in the configured column order; a `header` block is provided to define column types and parsing behavior.
-
-
-Example (`List<String>`)::
-+
-[source,kotlin,linenumbers]
-----
-jackson().csvToList {
-   classpath("battery-levels.csv")
-}
-----
-
-Example (`List<Any>`)::
-[source,kotlin,linenumbers]
-----
-jackson().csvToList {
-   file("/data/measurements.csv")
-   header {
-      withHeader()           
-      column("deviceId").string()
-      column("batteryLevel").integer()
-      column("timestamp").long()
-   }
-   broadcast()
-}
-----
-
-Reference documentation::
-Refer to the https://github.com/FasterXML/jackson[jackson] documentation for further configuration and parameter information.
-
-=== xmlToObject
-The `xmlToObject` step within the Jackson plugin reads an XML resource (classpath, file, or url) and returns each item as an instance of an object of the specified class.
-
-Ancestor::
-Step
-
-Functionality::
-The `xmlToObject` step specification has a `targetClass` property to which the output lines should be mapped.
-The step reads an XML file, converts the data to an `Object`, and pushes the `Object` to the next step.
-
-Example::
-+
-[source,kotlin,linenumbers]
-----
-jackson().xmlToObject(PojoForTest::class) {
-   classpath("data.xml")
-}
-----
-
-Tip::
-Only one path (`classpath(path)`, `file(path)`, or `url(url)`) to the resource is allowed for each `xmlToObject` step.
-
-Reference documentation::
-Refer to the https://github.com/FasterXML/jackson[jackson] documentation for further configuration and parameter information.
-
-=== jsonToMap and jsonToObject
-The `jsonToMap` step reads a JSON resource (file, classpath resource, or URL) and returns each element as a `Map`. The `jsonToObject` step reads the same resource and deserializes each element directly into a typed object.
-
-Ancestor::
-Step
-
-Functionality::
-The `jsonToMap` step converts each JSON element to a `Map` and pushes it to the next step. +
-The `jsonToObject` step maps each JSON element to an instance of the specified target class and pushes it to the next step.
-
-Example::
-+
-[source,kotlin,linenumbers]
-----
-jackson().jsonToMap() {
-   classpath("data.json")
-}
-jackson().jsonToObject(PojoForTest::class) {
-   classpath("data.json")
-}
-----
-
-Tip::
-Only one path (`classpath(path)`, `file(path)`, or `url(url)`) to the resource is allowed for each `jsonToObject` or `jsonToMap` step.
-
-Reference documentation::
-Refer to the https://github.com/FasterXML/jackson[jackson] documentation for further configuration and parameter information.
-
-=== jsonize and dejsonize
-The `jsonize` step serializes each input as JSON. The `dejsonize` step deserializes each JSON input, either into an instance of the specified class or, when no class is specified, into a `Map`.
-
-Ancestor::
-Step
-
-Functionality::
-The `jsonize` step converts its input into a JSON `String` and pushes it to the next step. +
-The `dejsonize` step accepts a JSON input provided as a `String` (or any `CharSequence`) or a `ByteArray`, converts it into an instance of the specified class, or into a `Map<String, Any?>` without class, and pushes it to the next step. Any other type of input, as well as the JSON literal `null`, fails the step execution.
-
-Example::
-+
-[source,kotlin,linenumbers]
-----
-.jackson().jsonize()
-.jackson().dejsonize(BatteryState::class) {
-   mapper {
-      disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-   }
-}
-.jackson().dejsonize() // Deserializes into a Map.
-----
-
-Tip::
-The mapper is created once when the scenario starts, not for each record.
-
-Reference documentation::
-Refer to the https://github.com/FasterXML/jackson[jackson] documentation for further configuration and parameter information.
-
-== Configuration
-
-=== DSL parameters
-
-Available parameters are described in the table below.
-[cols="1,4" options="header"]
+[cols="1", options="header"]
 |===
-| *Parameter*
-| *Description*
+| Option
 
-|`classpath(file)`
-a| Reads the data from a specified class path resource; `file` is the path to the resource with the leading slash ignored. +
-*Applicable Steps:* csvToMap, csvToObject, csvToList, jsonToMap, jsonToObject, xmlToObject +
-*Optional/Required:* Optional +
-*Data Type:* String +
-*Default Value:* N/A +
+a| *Resource*: Location of the resource to read: `file`, the path of a file, absolute or relative to the working directory; `classpath`, the path of a resource of the class path, the leading slash being ignored; or `url`, the URL of a remote resource. +
+*Required*, exactly one of them.
 
-.Example
-[source,kotlin,linenumbers]
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+classpath: battery-levels.csv
+# or
+file: /data/battery-levels.csv
+# or
+url: https://raw.githubusercontent.com/iot-data/sensors/main/battery-levels.csv
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
 ----
 classpath("battery-levels.csv")
-----
-
-|`file (path)`
-a|Reads the data from a specified plain file in the file system; `path` is the path to the file, either absolute or relative to the current working directory. +
-*Applicable Steps:* csvToMap, csvToObject, csvToList, jsonToMap, jsonToObject, xmlToObject +
-*Optional/Required:* Optional +
-*Data Type:* String +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin,linenumbers]
-----
-file("/battery-levels.csv")
-----
-
-|`url(url)`
-a| Reads the data from a specified remote web resource. +
-*Applicable Steps:* csvToMap, csvToObject, csvToList, jsonToMap, jsonToObject, xmlToObject +
-*Optional/Required:* Optional +
-*Data Type:* url +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin,linenumbers]
-----
+// or
+file("/data/battery-levels.csv")
+// or
 url("https://raw.githubusercontent.com/iot-data/sensors/main/battery-levels.csv")
 ----
+--
+======
 
-|`encoding(charset)`
-a| Sets the character encoding used to open the `InputStreamReader` for the source file. Accepts either the charset name as a `String` (passed to `Charset.forName()`) or a `java.nio.charset.Charset` instance directly. +
-*Applicable Steps:* csvToMap, csvToObject, csvToList, jsonToMap, jsonToObject, xmlToObject +
-*Optional/Required:* Optional +
-*Data Type:* `String` or `java.nio.charset.Charset` +
-*Default Value:* `UTF-8` +
+a| *Encoding*: Charset of the resource. In Kotlin, a charset name or a `java.nio.charset.Charset`. +
+*Optional*, defaults to `UTF-8`.
 
-.Example
-[source,kotlin,linenumbers]
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
 ----
-encoding("windows-1252") or encoding(Charsets.UTF_8)
+encoding: windows-1252
 ----
+--
 
-|`columnSeparator(sep)`
-a| Sets the character used to split columns in a CSV row. +
-*Applicable Steps:* csvToMap, csvToObject, csvToList +
-*Optional/Required:* Optional +
-*Data Type:* `Char` +
-*Default Value:* `,` +
+Kotlin::
++
+--
+[source,kotlin]
+----
+encoding("windows-1252")
+// or
+encoding(Charsets.UTF_8)
+----
+--
+======
 
-.Example
-[source,kotlin,linenumbers]
+a| *Line separator*: Separator of the rows. In Kotlin, a text or a character. An empty separator is refused. +
+*Optional*, defaults to the line separator of the system.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+lineSeparator: "\r\n"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+lineSeparator("\r\n")
+// or
+lineSeparator('\n')
+----
+--
+======
+
+a| *Column separator*: Character separating the columns of a row. +
+*Optional*, defaults to `,`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+columnSeparator: ;
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
 ----
 columnSeparator(';')
 ----
+--
+======
 
-|`quoteChar(quoteChar)`
-a| Sets the character used to quote cell values that contain the column separator or line separator, preventing them from being split. +
-*Applicable Steps:* csvToMap, csvToObject, csvToList +
-*Optional/Required:* Optional +
-*Data Type:* `Char` +
-*Default Value:* `"` +
+a| *Quote character*: Character quoting the values that contain a column or line separator, so that they are not split. +
+*Optional*, defaults to `"`.
 
-.Example
-[source,kotlin,linenumbers]
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+quoteChar: '"'
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
 ----
 quoteChar('"')
 ----
+--
+======
 
-|`escapeChar(escapeChar)`
-a| Sets the character used to escape special characters inside a cell value so they are not interpreted as delimiters. +
-*Applicable Steps:* csvToMap, csvToObject, csvToList +
-*Optional/Required:* Optional +
-*Data Type:* `Char` +
-*Default Value:* `\` +
+a| *Escape character*: Character escaping the next one, so that it is not interpreted as a separator or a quote. +
+*Optional*, defaults to `\`.
 
-.Example
-[source,kotlin,linenumbers]
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+escapeChar: E
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
 ----
 escapeChar('\\')
 ----
+--
+======
 
-|`lineSeparator(sep)`
-a| Sets the line separator used to split rows. Accepts either a `String` or a `Char`. An empty string throws `InvalidSpecificationException`. +
-*Applicable Steps:* csvToMap, csvToObject, csvToList +
-*Optional/Required:* Optional +
-*Data Type:* `String` or `Char` +
-*Default Value:* `System.lineSeparator()` +
+a| *Comments*: Ignores the lines whose first non-whitespace character is `#`. +
+*Optional*, defaults to `false`.
 
-.Example
-[source,kotlin,linenumbers]
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
 ----
-lineSeparator('\n') or lineSeparator("\r\n")
+allowComments: true
 ----
+--
 
-|`allowComments()`
-a| When called, any line whose first non-whitespace character is `#` is silently skipped by the CSV parser. No argument is taken; calling the function sets the flag to `true`. +
-*Applicable Steps:* csvToMap, csvToObject, csvToList +
-*Optional/Required:* Optional +
-*Data Type:* Function (no arguments) +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin,linenumbers]
+Kotlin::
++
+--
+[source,kotlin]
 ----
 allowComments()
 ----
+--
+======
 
-|`header { ... }`
-a| Configures the column structure of the CSV file. The lambda receiver is `CsvHeaderConfiguration`, which exposes `withHeader()`, `skipFirstDataRow()`, and `column(...)`. Parsing options (`columnSeparator`, `quoteChar`, `escapeChar`, `allowComments`) must be set at the step level, not inside this block. +
-*Applicable Steps:* csvToMap, csvToObject, csvToList +
-*Optional/Required:* Optional +
-*Data Type:* `CsvHeaderConfiguration.() -> Unit` +
-*Default Value:* N/A +
+a| *Header line*: Reads the names of the columns from the first line of the resource, which become the keys of the maps. Set in the header configuration. +
+*Optional*, defaults to `false`.
 
-.Example
-[source,kotlin,linenumbers]
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+header:
+  withHeader: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
 ----
 header {
-   withHeader()
-   column("deviceId").string()
-   column("batteryLevel").integer()
-   column("timestamp").long()
+    withHeader()
 }
 ----
+--
+======
 
-|`header.withHeader()`
-a| Declares that the first non-skipped line of the CSV file is the header row. Its cell values become the keys of the output map (for `csvToMap`) or the property names used for binding (for `csvToObject`). Must be called inside `header {}`. +
-*Applicable Steps:* csvToMap, csvToObject, csvToList +
-*Optional/Required:* Optional +
-*Data Type:* Function (no arguments) +
-*Default Value:* N/A +
+a| *Skip the first data row*: Skips the first row of data, for example a row of units or a summary added by an external tool after the header. Set in the header configuration. +
+*Optional*, defaults to `false`.
 
-.Example
-[source,kotlin,linenumbers]
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+header:
+  skipFirstDataRow: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
 ----
 header {
-   withHeader()
+    skipFirstDataRow()
 }
 ----
+--
+======
 
-|`header.skipFirstDataRow()`
-a| Skips the first data row after the header. Use this when an external tool adds a units row or summary row immediately after the header line. Must be called inside `header {}`. +
-*Applicable Steps:* csvToMap, csvToObject, csvToList +
-*Optional/Required:* Optional +
-*Data Type:* Function (no arguments) +
-*Default Value:* N/A +
+a| *Columns*: Columns of the rows, set in the header configuration. Each column has: +
+*Name*: name of the column, defaults to the header or to `field-<index>`. +
+*Index*: 0-based position of the column, defaults to the one after the previous column. A column needs a name or an index. +
+*Type*: type of the values, defaults to `nullableString`: `nullableString`, `string`, `nullableInteger`, `integer`, `nullableBigInteger`, `bigInteger`, `nullableDouble`, `double`, `nullableBigDecimal`, `bigDecimal`, `nullableLong`, `long`, `nullableFloat`, `float`, `nullableBoolean` or `boolean`. The nullable types convert the empty values to `null`, the other types refuse them. In Kotlin, the type is set by the function of the same name. +
+*Trim*: removes the leading and trailing spaces of the strings, defaults to `false`. Only the strings can be trimmed, the values of the other types always are. In Kotlin, `string(true)` or `nullableString(true)`. +
+*Array*: splits the value into a list, with a list separator that defaults to `;`. The type applies to each value of the list. +
+*Ignore errors*: replaces the values that cannot be converted by a default value, which defaults to `null`. Otherwise, a value that cannot be converted fails the record. +
+In YAML and JSON, `columns` is a list, where each column is written either as its name, or as an object with the properties `name`, `index`, `type`, `trim`, `array`, `listSeparator`, `ignoreError` and `defaultValue`. +
+*Optional*, defaults to the columns of the header line, as nullable strings.
 
-.Example
-[source,kotlin,linenumbers]
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+header:
+  withHeader: true
+  columns:
+    - id
+    - { name: price, type: double, ignoreError: true, defaultValue: 0 }
+    - { index: 4, name: tags, type: string, trim: true, array: true, listSeparator: "," }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
 ----
 header {
-   skipFirstDataRow()
+    withHeader()
+    column("id")
+    column("price").double().ignoreError(0.0)
+    column(4, "tags").string(true).array(",")
 }
 ----
+--
+======
 
-|`column(name)` / `column(index, name)` / `column(index)` (inside `header {}`)
-a| Registers a column by name (appended in declaration order) or by explicit 0-based index and name. Returns a `CsvColumnConfiguration` on which type methods (`string()`, `integer()`, `long()`, `double()`, `boolean()`, etc., and their nullable variants) can be chained. Without a type call, the default type is `NULLABLE_STRING`. `array(separator)` may be chained after a type call to split the cell on an intra-cell separator. `ignoreError(default)` may be chained to suppress conversion errors and substitute a fallback value. +
-*Applicable Steps:* csvToMap, csvToObject, csvToList +
-*Optional/Required:* Optional +
-*Data Type:* Function that accepts a `String` name, an `Int` index alone, or an `Int` index and a `String` name, and returns a `CsvColumnConfiguration` for chaining type and parsing options. +
-*Default Value:* N/A +
+a| *Distribution to the minions*: How the rows are delivered to the minions: `SEQUENTIAL` (the step runs in the workflow of the minions, each execution providing the next row of the resource, and nothing once its end is reached), `UNICAST` (the resource is read once and each row goes to one minion), `BROADCAST` (all the rows to all the minions) or `LOOP` (as `BROADCAST`, looping to the first rows at the end). Refer to xref:plugins/plugins.adoc#singletonconfiguration-parameters[Singleton configuration parameters] for the details of the strategies. +
+*Optional*, defaults to `SEQUENTIAL`.
 
-.Example
-[source,kotlin,linenumbers]
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
 ----
-column("voltage").double()
-column("tags").string().array(",")
-column("notes").string(true).ignoreError("")
+singleton: { type: UNICAST }
+# or
+singleton: { type: BROADCAST, bufferSize: 100, idleTimeout: 1m }
 ----
+--
 
-|`mapper { ... }`
-a| Tweaks the `JsonMapper` (JSON steps) or `XmlMapper` (XML step) used to deserialize records. The lambda receives the already-configured mapper instance (with `KotlinModule`, `JavaTimeModule`, `Jdk8Module`, and `BeanIntrospectionModule` pre-registered) and adds behaviour on top. This block does not replace the default module registrations. +
-*Applicable Steps:* jsonToMap, jsonToObject, xmlToObject +
-*Optional/Required:* Optional +
-*Data Type:* `(JsonMapper) -> Unit` for JSON steps; `(XmlMapper) -> Unit` for the XML step. +
-*Default Value:* No-op lambda `{}` +
-
-.Example (JSON)
-[source,kotlin,linenumbers]
+Kotlin::
++
+--
+[source,kotlin]
 ----
-mapper { jsonMapper ->
-    jsonMapper.configure(
-        com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false
-    )
-}
+unicast()
+// or
+broadcast(bufferSize = 100, idleTimeout = Duration.ofMinutes(1))
 ----
-
-.Example (XML)
-[source,kotlin,linenumbers]
-----
-mapper { xmlMapper ->
-    xmlMapper.configure(
-        com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false
-    )
-}
-----
-
-|`mapper { ... }`
-a| Configures the builder of the `JsonMapper` used to serialize or deserialize the records. The block is executed on a `JsonMapper.Builder` on which `KotlinModule`, `JavaTimeModule`, `Jdk8Module`, and `BeanIntrospectionModule` are already registered. +
-*Applicable Steps:* jsonize, dejsonize +
-*Optional/Required:* Optional +
-*Data Type:* `JsonMapper.Builder.() -> Unit` +
-*Default Value:* No-op lambda `{}` +
-
-.Example
-[source,kotlin,linenumbers]
-----
-mapper {
-    enable(com.fasterxml.jackson.databind.SerializationFeature.INDENT_OUTPUT)
-}
-----
-
+--
+======
 |===
 
+===== Output
+
+The step forwards a record for each row: the map of the row under `value`, and its 0-based position in the resource under `ordinal`.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - jackson.csvToMap: # <1>
+      classpath: battery-levels.csv
+      escapeChar: E
+      quoteChar: '"'
+      columnSeparator: ;
+      allowComments: true
+      header:
+        withHeader: true # <2>
+        columns:
+          - { name: 1st value, type: double }
+          - { name: 2nd value, type: string, array: true, listSeparator: "," } # <3>
+          - { name: 3rd value, type: string, trim: true }
+          - { name: 4th value, type: string, trim: true }
+  - verify: input.value['1st value'] > 0.0 # <4>
+----
+<1> Starts the `csvToMap` step, as first step of the chain or after another step.
+<2> Reads the names of the columns from the first line.
+<3> Splits the value of the column into a list of strings.
+<4> Reads the row from `input.value`, its 0-based position being in `input.ordinal`.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.jackson()
+.csvToMap { <1>
+    classpath("battery-levels.csv")
+    escapeChar('E')
+    quoteChar('"')
+    columnSeparator(';')
+    allowComments()
+    header {
+        withHeader() <2>
+        column("1st value").double()
+        column("2nd value").string().array(",") <3>
+        column("3rd value").string(true)
+        column("4th value").string(true)
+    }
+}
+.verify { record -> <4>
+    assertThat(record.value["1st value"] as Double).isGreaterThan(0.0)
+}
+----
+<1> Enter the Jackson namespace and start the `csvToMap` step, as first step of the chain or after another step.
+<2> Read the names of the columns from the first line.
+<3> Split the value of the column into a list of strings.
+<4> Read the row from `value`, its 0-based position being in `ordinal`.
+--
+======
+
+Reference documentation::
+Refer to the https://github.com/FasterXML/jackson[Jackson] documentation for further configuration and parameter information.
+
+==== CSV to list step
+
+The `csvToList` step reads a CSV resource and provides each row as a list of values, in the order of the columns. Use it when a positional list of values for each row is preferred over a map or an object.
+
+Ancestor::
+Scenario or Step
+
+Functionality::
+* The `csvToList` step converts each CSV row to a list and pushes it to the next step.
+* Without configured columns, each row is a list of texts. With configured columns, the values are converted according to the configuration of their column.
+* By default, the step runs in the workflow of the minions: each execution provides the next row of the resource. Choose another distribution to read the resource once and share its rows among the minions.
+
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Resource*: Location of the resource to read: `file`, the path of a file, absolute or relative to the working directory; `classpath`, the path of a resource of the class path, the leading slash being ignored; or `url`, the URL of a remote resource. +
+*Required*, exactly one of them.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+file: /data/measurements.csv
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+file("/data/measurements.csv")
+----
+--
+======
+
+a| *Encoding*: Charset of the resource. In Kotlin, a charset name or a `java.nio.charset.Charset`. +
+*Optional*, defaults to `UTF-8`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+encoding: windows-1252
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+encoding("windows-1252")
+----
+--
+======
+
+a| *Line separator*: Separator of the rows. In Kotlin, a text or a character. An empty separator is refused. +
+*Optional*, defaults to the line separator of the system.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+lineSeparator: "\r\n"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+lineSeparator("\r\n")
+----
+--
+======
+
+a| *Column separator*: Character separating the columns of a row. +
+*Optional*, defaults to `,`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+columnSeparator: ;
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+columnSeparator(';')
+----
+--
+======
+
+a| *Quote character*: Character quoting the values that contain a column or line separator, so that they are not split. +
+*Optional*, defaults to `"`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+quoteChar: '"'
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+quoteChar('"')
+----
+--
+======
+
+a| *Escape character*: Character escaping the next one, so that it is not interpreted as a separator or a quote. +
+*Optional*, defaults to `\`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+escapeChar: E
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+escapeChar('E')
+----
+--
+======
+
+a| *Comments*: Ignores the lines whose first non-whitespace character is `#`. +
+*Optional*, defaults to `false`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+allowComments: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+allowComments()
+----
+--
+======
+
+a| *Header line*: Considers the first line of the resource as the header, which is not provided as a row. Set in the header configuration. +
+*Optional*, defaults to `false`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+header:
+  withHeader: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+header {
+    withHeader()
+}
+----
+--
+======
+
+a| *Skip the first data row*: Skips the first row of data, for example a row of units or a summary added by an external tool. Set in the header configuration. +
+*Optional*, defaults to `false`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+header:
+  skipFirstDataRow: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+header {
+    skipFirstDataRow()
+}
+----
+--
+======
+
+a| *Columns*: Columns of the rows, set in the header configuration, with the same properties as for the <<_csv_to_map_configuration,`csvToMap` step>>: name, index, type, trim, array and ignore errors. The position of a value in the list is the index of its column. +
+*Optional*, defaults to texts.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+header:
+  columns:
+    - { index: 0, type: double }
+    - { index: 1, type: string, array: true, listSeparator: "," }
+    - { index: 2, type: string, trim: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+header {
+    column(0).double()
+    column(1).string().array(",")
+    column(2).string(true)
+}
+----
+--
+======
+
+a| *Distribution to the minions*: How the rows are delivered to the minions: `SEQUENTIAL`, `UNICAST`, `BROADCAST` or `LOOP`, as for the <<_csv_to_map_configuration,`csvToMap` step>>. +
+*Optional*, defaults to `SEQUENTIAL`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+singleton: { type: BROADCAST }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+broadcast()
+----
+--
+======
+|===
+
+===== Output
+
+The step forwards a record for each row: the list of the values of the row under `value`, and its 0-based position in the resource under `ordinal`.
+
+===== Examples
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - jackson.csvToList: { classpath: battery-levels.csv } # <1>
+----
+<1> Provides each row as a list of texts.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.jackson()
+.csvToList { <1>
+    classpath("battery-levels.csv")
+}
+----
+<1> Provide each row as a list of texts.
+--
+======
+
+With typed values, shared among all the minions:
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - jackson.csvToList:
+      file: /data/measurements.csv
+      header:
+        withHeader: true
+        columns:
+          - { name: deviceId, type: string }
+          - { name: batteryLevel, type: integer }
+          - { name: timestamp, type: long }
+      singleton: { type: BROADCAST } # <1>
+  - verify: input.value[1] > 0 # <2>
+----
+<1> Provides all the rows to all the minions, as `broadcast()` in Kotlin.
+<2> Reads the values of the row by their position in `input.value`.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.jackson()
+.csvToList {
+    file("/data/measurements.csv")
+    header {
+        withHeader()
+        column("deviceId").string()
+        column("batteryLevel").integer()
+        column("timestamp").long()
+    }
+    broadcast() <1>
+}
+.verify { record -> <2>
+    assertThat(record.value[1] as Int).isGreaterThan(0)
+}
+----
+<1> Provide all the rows to all the minions.
+<2> Read the values of the row by their position in `value`.
+--
+======
+
+Reference documentation::
+Refer to the https://github.com/FasterXML/jackson[Jackson] documentation for further configuration and parameter information.
+
+==== CSV to object step
+
+The `csvToObject` step reads a CSV resource and deserializes each row into an instance of the given class. In YAML and JSON, this step is not available yet.
+
+Ancestor::
+Scenario or Step
+
+Functionality::
+The `csvToObject` step maps each CSV row to an instance of the target class, whose properties are bound by the names of the columns, and pushes it to the next step.
+
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Target class*: Class of the objects created from the rows. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.jackson().csvToObject(BatteryState::class) { ... }
+----
+--
+======
+
+a| *Resource, encoding, separators, characters, comments, header and columns, distribution to the minions*: The same options as for the <<_csv_to_map_configuration,`csvToMap` step>>. The names of the columns are the names of the properties of the target class. +
+*Optional*, except the resource, which is *required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+classpath("battery-levels.csv")
+columnSeparator(';')
+header {
+    column("deviceId")
+    column("timestamp")
+    column("batteryLevel").integer()
+}
+unicast()
+----
+--
+======
+|===
+
+===== Output
+
+The step forwards a record for each row: the object created from the row under `value`, and its 0-based position in the resource under `ordinal`.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.jackson()
+.csvToObject(BatteryState::class) { <1>
+    classpath("battery-levels.csv")
+    header { <2>
+        column("deviceId")
+        column("timestamp")
+        column("batteryLevel").integer()
+    }
+    unicast() <3>
+}
+----
+<1> Enter the Jackson namespace and start the `csvToObject` step, creating instances of `BatteryState`.
+<2> Name the columns after the properties of the class.
+<3> Read the resource once and provide each row to one minion.
+--
+======
+
+==== JSON to map step
+
+The `jsonToMap` step reads a JSON array from a resource and provides each of its items as a map.
+
+Ancestor::
+Scenario or Step
+
+Functionality::
+* The `jsonToMap` step converts each item of the JSON array to a map and pushes it to the next step.
+* By default, the step runs in the workflow of the minions: each execution provides the next item of the resource. Choose another distribution to read the resource once and share its items among the minions.
+
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Resource*: Location of the resource to read: `file`, the path of a file, absolute or relative to the working directory; `classpath`, the path of a resource of the class path, the leading slash being ignored; or `url`, the URL of a remote resource. +
+*Required*, exactly one of them.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+classpath: data.json
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+classpath("data.json")
+----
+--
+======
+
+a| *Encoding*: Charset of the resource. In Kotlin, a charset name or a `java.nio.charset.Charset`. +
+*Optional*, defaults to `UTF-8`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+encoding: UTF-16
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+encoding(Charsets.UTF_16)
+----
+--
+======
+
+a| *JSON mapper*: Additional configuration of the `JsonMapper` reading the items. The modules `KotlinModule`, `JavaTimeModule`, `Jdk8Module` and `BeanIntrospectionModule` are already registered, and the configuration is applied on top of them. In YAML and JSON, this option is not available yet. +
+*Optional*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+mapper { jsonMapper ->
+    jsonMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+}
+----
+--
+======
+
+a| *Distribution to the minions*: How the items are delivered to the minions: `SEQUENTIAL`, `UNICAST`, `BROADCAST` or `LOOP`, as for the <<_csv_to_map_configuration,`csvToMap` step>>. +
+*Optional*, defaults to `SEQUENTIAL`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+singleton: { type: UNICAST }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+unicast()
+----
+--
+======
+|===
+
+===== Output
+
+The step forwards a record for each item: the map of the item under `value`, and its 0-based position in the array under `ordinal`.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - jackson.jsonToMap: { classpath: data.json, singleton: { type: UNICAST } } # <1>
+  - verify: input.value.name != '' # <2>
+----
+<1> Reads the resource once and provides each item to one minion.
+<2> Reads the item from `input.value`, its 0-based position being in `input.ordinal`.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.jackson()
+.jsonToMap { <1>
+    classpath("data.json")
+    unicast()
+}
+.verify { record -> <2>
+    assertThat(record.value["name"]).isNotNull()
+}
+----
+<1> Read the resource once and provide each item to one minion.
+<2> Read the item from `value`, its 0-based position being in `ordinal`.
+--
+======
+
+Reference documentation::
+Refer to the https://github.com/FasterXML/jackson[Jackson] documentation for further configuration and parameter information.
+
+==== JSON to object step
+
+The `jsonToObject` step reads a JSON array from a resource and deserializes each of its items into an instance of the given class. In YAML and JSON, this step is not available yet.
+
+Ancestor::
+Scenario or Step
+
+Functionality::
+The `jsonToObject` step maps each item of the JSON array to an instance of the target class and pushes it to the next step.
+
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Target class*: Class of the objects created from the items. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.jackson().jsonToObject(PojoForTest::class) { ... }
+----
+--
+======
+
+a| *Resource*: Location of the resource to read: `file(path)`, the path of a file, absolute or relative to the working directory; `classpath(path)`, the path of a resource of the class path, the leading slash being ignored; or `url(url)`, the URL of a remote resource. +
+*Required*, exactly one of them.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+classpath("data.json")
+----
+--
+======
+
+a| *Encoding*: Charset of the resource, as a charset name or a `java.nio.charset.Charset`. +
+*Optional*, defaults to `UTF-8`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+encoding(Charsets.UTF_16)
+----
+--
+======
+
+a| *JSON mapper*: Additional configuration of the `JsonMapper` reading the items. The modules `KotlinModule`, `JavaTimeModule`, `Jdk8Module` and `BeanIntrospectionModule` are already registered, and the configuration is applied on top of them. +
+*Optional*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+mapper { jsonMapper ->
+    jsonMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+}
+----
+--
+======
+
+a| *Distribution to the minions*: How the items are delivered to the minions: `sequential()`, `unicast()`, `broadcast()` or `loop()`, as for the <<_csv_to_map_configuration,`csvToMap` step>>. +
+*Optional*, defaults to sequential.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+broadcast()
+----
+--
+======
+|===
+
+===== Output
+
+The step forwards a record for each item: the object created from the item under `value`, and its 0-based position in the array under `ordinal`.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.jackson()
+.jsonToObject(PojoForTest::class) { <1>
+    classpath("data.json")
+    mapper { jsonMapper -> <2>
+        jsonMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+    }
+}
+----
+<1> Enter the Jackson namespace and start the `jsonToObject` step, creating instances of `PojoForTest`.
+<2> Ignore the properties of the items that do not exist in the class.
+--
+======
+
+Reference documentation::
+Refer to the https://github.com/FasterXML/jackson[Jackson] documentation for further configuration and parameter information.
+
+==== XML to object step
+
+The `xmlToObject` step reads an XML resource and deserializes each of its items into an instance of the given class. In YAML and JSON, this step is not available yet.
+
+Ancestor::
+Scenario or Step
+
+Functionality::
+The `xmlToObject` step reads the XML resource, maps each item to an instance of the target class, and pushes it to the next step.
+
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Target class*: Class of the objects created from the items. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.jackson().xmlToObject(PojoForTest::class) { ... }
+----
+--
+======
+
+a| *Resource*: Location of the resource to read: `file(path)`, the path of a file, absolute or relative to the working directory; `classpath(path)`, the path of a resource of the class path, the leading slash being ignored; or `url(url)`, the URL of a remote resource. +
+*Required*, exactly one of them.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+classpath("data.xml")
+----
+--
+======
+
+a| *Encoding*: Charset of the resource, as a charset name or a `java.nio.charset.Charset`. +
+*Optional*, defaults to `UTF-8`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+encoding("ISO-8859-1")
+----
+--
+======
+
+a| *XML mapper*: Additional configuration of the `XmlMapper` reading the items. The modules `KotlinModule`, `JavaTimeModule`, `Jdk8Module` and `BeanIntrospectionModule` are already registered, and the configuration is applied on top of them. +
+*Optional*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+mapper { xmlMapper ->
+    xmlMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+}
+----
+--
+======
+
+a| *Distribution to the minions*: How the items are delivered to the minions: `sequential()`, `unicast()`, `broadcast()` or `loop()`, as for the <<_csv_to_map_configuration,`csvToMap` step>>. +
+*Optional*, defaults to sequential.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+unicast()
+----
+--
+======
+|===
+
+===== Output
+
+The step forwards a record for each item: the object created from the item under `value`, and its 0-based position in the resource under `ordinal`.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.jackson()
+.xmlToObject(PojoForTest::class) { <1>
+    classpath("data.xml")
+}
+----
+<1> Enter the Jackson namespace and start the `xmlToObject` step, creating instances of `PojoForTest`.
+--
+======
+
+Reference documentation::
+Refer to the https://github.com/FasterXML/jackson[Jackson] documentation for further configuration and parameter information.
+
+=== Serialization steps
+
+The serialization steps convert the records of the scenario to JSON and back: `jsonize` serializes its input as JSON, and `dejsonize` deserializes a JSON input. In YAML and JSON, these steps are not available yet.
+
+==== Jsonize step
+
+The `jsonize` step serializes each input as JSON. In YAML and JSON, this step is not available yet.
+
+Ancestor::
+Step
+
+Functionality::
+The `jsonize` step converts its input into a JSON text and pushes it to the next step. The mapper is created once when the scenario starts, not for each record.
+
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *JSON mapper*: Configuration of the builder of the `JsonMapper` serializing the input. The modules `KotlinModule`, `JavaTimeModule`, `Jdk8Module` and `BeanIntrospectionModule` are already registered, and the block is applied on top of them. +
+*Optional*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.jackson().jsonize {
+    mapper {
+        enable(SerializationFeature.INDENT_OUTPUT)
+    }
+}
+----
+--
+======
+|===
+
+===== Output
+
+The step forwards the JSON text of its input.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.jackson()
+.jsonize() <1>
+----
+<1> Serialize the input as a JSON text.
+--
+======
+
+Reference documentation::
+Refer to the https://github.com/FasterXML/jackson[Jackson] documentation for further configuration and parameter information.
+
+==== Dejsonize step
+
+The `dejsonize` step deserializes each JSON input, either into an instance of the given class or, without class, into a map. In YAML and JSON, this step is not available yet.
+
+Ancestor::
+Step
+
+Functionality::
+The `dejsonize` step accepts a JSON input as a text (any `CharSequence`) or a `ByteArray`, converts it into an instance of the given class, or into a `Map<String, Any?>` without class, and pushes it to the next step. Any other type of input, as well as the JSON literal `null`, fails the step execution. The mapper is created once when the scenario starts, not for each record.
+
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Target class*: Class of the deserialized objects. +
+*Optional*, defaults to a map.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.jackson().dejsonize(BatteryState::class)
+// or, into a map
+.jackson().dejsonize()
+----
+--
+======
+
+a| *JSON mapper*: Configuration of the builder of the `JsonMapper` deserializing the input. The modules `KotlinModule`, `JavaTimeModule`, `Jdk8Module` and `BeanIntrospectionModule` are already registered, and the block is applied on top of them. +
+*Optional*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.jackson().dejsonize(BatteryState::class) {
+    mapper {
+        disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+    }
+}
+----
+--
+======
+|===
+
+===== Output
+
+The step forwards the deserialized object, or the map.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.jackson().jsonize() <1>
+.jackson().dejsonize(BatteryState::class) { <2>
+    mapper {
+        disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+    }
+}
+// or, into a map
+.jackson().jsonize()
+.jackson().dejsonize() <3>
+----
+<1> Serialize the input as a JSON text.
+<2> Deserialize it into a `BatteryState`, ignoring the unknown properties.
+<3> Deserialize the JSON text into a map.
+--
+======
+
+Reference documentation::
+Refer to the https://github.com/FasterXML/jackson[Jackson] documentation for further configuration and parameter information.

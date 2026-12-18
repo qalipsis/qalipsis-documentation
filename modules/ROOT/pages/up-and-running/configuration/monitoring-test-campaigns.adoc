@@ -71,13 +71,13 @@ You can globally enable the export of events and meters to databases or messagin
 
 * To enable the export of events:
 +
-[source,kotlin,linenumbers]
+[source,properties]
 ----
-events.export.enabled=true 
+events.export.enabled=true
 ----
 * To enable the export of meters:
 +
-[source,kotlin,linenumbers]
+[source,properties]
 ----
 meters.export.enabled=true
 ----

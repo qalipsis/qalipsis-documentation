@@ -1,0 +1,122 @@
+= YAML/JSON or Kotlin DSL
+
+QALIPSIS scenarios can be written in two ways:
+
+* As a *declarative scenario*, in a YAML or JSON file. You describe the configuration and the steps; values computed at runtime are written as expressions.
+* In *Kotlin*, with the QALIPSIS DSL, inside a Gradle project compiled before the execution.
+
+Both formats create the same scenarios: the minions, the execution profiles, the retry policies and the steps behave identically, and scenarios of both formats can be executed in the same campaign. You can start with one format and add scenarios in the other one later.
+
+The examples of the documentation are given in both formats: select your format once in any example, and it applies to all of them.
+
+[IMPORTANT]
+====
+The version 0.19 is in development: the declarative scenarios support all the xref:develop-scenarios/steps.adoc[steps of QALIPSIS] and the steps of most plugins, see xref:develop-scenarios/declarative-scenarios.adoc#_steps_of_the_plugins[Steps of the plugins].
+====
+
+== YAML or JSON
+
+[source,yaml]
+----
+qalipsis: 1
+scenario:
+  name: checkout
+  minionsCount: 1000
+  profile:
+    regular: { periodMs: 1000, minionsCountProLaunch: 50 }
+load:
+  - returns: "'My order'"
+  - verify:
+      that: input == "My order"
+----
+
+=== For whom
+
+* Testers, QA and performance engineers who want to describe a load test without programming.
+* DevOps and SRE teams that keep their configuration in YAML and their files in version control.
+* Teams and tools that generate or adapt scenarios automatically, for example in a CI pipeline.
+
+=== Pros
+
+* *No compilation*: change a file and execute it again immediately, with the option `-f` at start-up.
+* *Readable* by everybody in the team, including the people who do not develop.
+* *Verifiable without execution*: the option `--validate` reports the errors with the file, the line and the column.
+* *Configuration and secrets declared* in the scenario, with types, default values and the masking of the secrets in the logs and events.
+* *Expressions* in the https://cel.dev[Common Expression Language, window=_blank] (CEL), known from Kubernetes and the cloud platforms.
+
+=== Cons
+
+* The logic is limited to the expressions and their functions: no custom code, no third-party library.
+* No injection of dependencies.
+* The steps of some plugins are not supported yet, such as Mail, Slack, R2DBC and TimescaleDB.
+
+See xref:develop-scenarios/declarative-scenarios.adoc[Declarative scenarios] for the rules of the files.
+
+== Kotlin DSL
+
+[source,kotlin,linenumbers]
+----
+@Scenario("checkout")
+fun checkout() {
+    scenario {
+        minionsCount = 1000
+        profile {
+            regular(1000, 50)
+        }
+    }
+        .start()
+        .returns("My order")
+        .verify { input -> assertEquals("My order", input) }
+}
+----
+
+=== For whom
+
+* Developers familiar with Kotlin, Java or another JVM language.
+* Scenarios with a complex logic, custom data generation or specific protocols.
+* Teams that share code between scenarios or with the tested application.
+
+=== Pros
+
+* *The whole language*: any logic, any JVM library, such as assertion or data libraries.
+* *Type checks and completion* in the IDE: most mistakes are detected at the compilation.
+* *Reuse* of code between scenarios and projects, with libraries and the xref:up-and-running/advanced-configuration/configuration-and-dependency-injection.adoc[injection of dependencies].
+* *All the plugins* are available.
+
+=== Cons
+
+* Knowledge of Kotlin and Gradle is required.
+* Each change has to be compiled and packaged before the execution.
+
+See xref:get-started/bootstrap.adoc[Bootstrap project] to create a Kotlin project.
+
+== Comparison
+
+[cols="2,2,2", options="header"]
+|===
+| | YAML / JSON | Kotlin DSL
+
+| Main users
+| Testers, QA, DevOps
+| Developers
+
+| Skills required
+| YAML or JSON, simple expressions
+| Kotlin, Gradle
+
+| Change and execute
+| Immediately, no compilation
+| After compilation and packaging
+
+| Custom logic and libraries
+| Expressions only
+| Unlimited
+
+| Error detection
+| At validation or loading, with the line of the file
+| At compilation, in the IDE
+
+| Steps of the plugins
+| Most plugins
+| All
+|===

@@ -1,13 +1,16 @@
 = Netty plugin [.badge.oss]## ##[.badge.commercial]## ##[.badge.cloud]## ##
+:page-toclevels: 3
 
 == Overview
 
-The https://netty.io/[Netty] plugin enables load testing and performance testing for network protocols including https://datatracker.ietf.org/doc/html/rfc793[TCP], https://datatracker.ietf.org/doc/html/rfc768[UDP], and https://mqtt.org/[MQTT].
+The https://netty.io/[Netty] plugin supports https://httpwg.org/[HTTP], https://datatracker.ietf.org/doc/html/rfc793[TCP], https://datatracker.ietf.org/doc/html/rfc768[UDP] and https://mqtt.org/[MQTT] clients, for load testing and performance testing.
 
 Technologies addressed::
+* HTTP/1.1: https://datatracker.ietf.org/doc/rfc2616[]
+* HTTP/2: https://datatracker.ietf.org/doc/rfc7540[]
 * TCP (Transmission Control Protocol): https://datatracker.ietf.org/doc/html/rfc793[]
 * UDP (User Datagram Protocol): https://datatracker.ietf.org/doc/html/rfc768[]
-* MQTT 3.1.0 / 3.1.1: https://mqtt.org/[]
+* MQTT 3.1.0 / 3.1.1 / 5: https://mqtt.org/[]
 
 Dependency::
 `io.qalipsis.plugin:qalipsis-plugin-netty`
@@ -15,17 +18,1244 @@ Dependency::
 Namespace in scenario::
 `netty()`
 
+Steps in YAML and JSON::
+`netty.http`, `netty.httpWith`, `netty.closeHttp`, `netty.tcp`, `netty.tcpWith`, `netty.closeTcp`, `netty.udp`, `netty.mqttPublish`, `netty.mqttSubscribe`, defaults `netty`.
+
 Client library::
 Netty: refer to the https://netty.io/[Netty] project.
 
+Each step below is described with its configuration, its defaults, its output and its examples, in YAML or JSON and in Kotlin side by side. In a xref:develop-scenarios/declarative-scenarios.adoc[declarative scenario], the options are written as properties, whose values can be xref:develop-scenarios/declarative-scenarios.adoc#_expressions[expressions]. Select your format once in any example, and it applies to all of them.
+
+The defaults of the plugin are written once in the scenario and apply to the following steps, which can still override them. They are described in the defaults section of each family of steps.
+
 == Supported steps
+
+=== HTTP steps
+
+The HTTP steps exchange requests and responses with an HTTP server, in https://datatracker.ietf.org/doc/rfc2616[HTTP/1.1] or https://datatracker.ietf.org/doc/rfc7540[HTTP/2]: `http` opens the connection and sends a request, `httpWith` sends further requests with the same connection, and `closeHttp` forces it closed.
+
+==== HTTP step
+
+The `http` step executes an HTTP request, after connecting to the server.
+
+Ancestor::
+Scenario or Step
+
+Functionality::
+* The `http` step establishes a connection with the server, according to the <<_http_step_configuration,connection strategy>>: an individual connection for each minion, a pool of connections shared by all the minions, or connections opened in advance.
+* With an individual connection, the connection is kept until the latest execution of the minion, including the ones of the related `httpWith` steps, when `keepConnectionAlive` is enabled. A `closeHttp` step must then be executed to properly close the connections and avoid the saturation of the system.
++
+The number of open connections that can be maintained concurrently depends on the configuration of your operating system. If you meet issues with maintaining open connections, raise the limits of the file descriptors.
+
+[[_http_step_configuration]]
+===== Configuration
+
+The options of the connection are set in `connect`, which is optional in Kotlin as in YAML and JSON: the <<_http_defaults,HTTP defaults>> are applied first, then `connect` overrides only the options it sets. Without defaults nor `connect`, the step connects to `http://localhost`.
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *URL*: URL of the server, its path being the prefix of the relative URIs. +
+*Optional*, defaults to the URL of the <<_http_defaults,defaults>>, or `http://localhost`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  url: https://api.acme.com/api
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    url("https://api.acme.com/api")
+}
+----
+--
+======
+
+a| *Version of HTTP*: Version of HTTP: `HTTP_1_1` or `HTTP_2_0`. +
+*Optional*, defaults to `HTTP_1_1`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  version: HTTP_2_0
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    version = HttpVersion.HTTP_2_0
+}
+----
+--
+======
+
+a| *Connection timeout*: Maximal duration to establish a connection before timing out. +
+*Optional*, defaults to 10 seconds.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  connectTimeout: 5s
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    connectTimeout = Duration.ofSeconds(5)
+}
+----
+--
+======
+
+a| *Read timeout*: Maximal duration to wait for a response after sending a request. +
+*Optional*, defaults to 10 seconds.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  readTimeout: 5s
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    readTimeout = Duration.ofSeconds(5)
+}
+----
+--
+======
+
+a| *Shutdown timeout*: Maximal duration to gracefully close a connection. +
+*Optional*, defaults to 10 seconds.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  shutdownTimeout: 5s
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    shutdownTimeout = Duration.ofSeconds(5)
+}
+----
+--
+======
+
+a| *Send buffer size*: Size of the buffer used to prepare data for transmission, in bytes. +
+*Optional*, defaults to the value of the operating system.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  sendBufferSize: 2048
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    sendBufferSize = 2048
+}
+----
+--
+======
+
+a| *Receive buffer size*: Size of the buffer used to receive incoming data, in bytes. +
+*Optional*, defaults to the value of the operating system.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  receiveBufferSize: 2048
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    receiveBufferSize = 2048
+}
+----
+--
+======
+
+a| *Channel options*: Options of the Netty channel for advanced tuning, by name, with a boolean, integer or text value in YAML. +
+*Optional*, defaults to the values of Netty and the operating system.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  channelOptions:
+    SO_KEEPALIVE: true
+    SO_REUSEADDR: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    nettyChannelOption(ChannelOption.SO_REUSEADDR, true)
+}
+----
+for one option, or:
+[source,kotlin]
+----
+connect {
+    nettyChannelOptions(
+        ChannelOption.SO_KEEPALIVE to true,
+        ChannelOption.TCP_NODELAY to true,
+        ChannelOption.CONNECT_TIMEOUT_MILLIS to 5000,
+        ChannelOption.SO_REUSEADDR to true
+    )
+}
+----
+--
+======
+
+a| *No delay*: Disables the Nagle algorithm for reduced latency at the cost of potential throughput reduction. When `true`, data is sent immediately. +
+*Optional*, defaults to `true`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  noDelay: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    noDelay = true
+}
+----
+--
+======
+
+a| *Keep the connection alive*: Keeps the connection open between the requests. +
+*Optional*, defaults to `true` for HTTP.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  keepConnectionAlive: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    keepConnectionAlive = false
+}
+----
+--
+======
+
+a| *TLS*: Enables SSL/TLS encryption of the connection, for the URLs in `https`. +
+*Optional*, no encryption by default. +
+`disableCertificateVerification`: trusts all the certificates, defaults to `false`. +
+`protocols`: allowed SSL/TLS protocol versions, defaults to the ones of Netty. +
+`ciphers`: supported cipher suites, defaults to the ones of Netty and the JDK.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  tls:
+    disableCertificateVerification: true
+    protocols: [ TLSv1.2, TLSv1.3 ]
+    ciphers:
+      - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+      - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    tls {
+        disableCertificateVerification = true
+        protocols("TLSv1.2", "TLSv1.3")
+        ciphers(
+            "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+            "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+        )
+    }
+}
+----
+--
+======
+
+a| *Proxy*: Routes the connection through a proxy. +
+*Optional*, direct connection by default. +
+The type `HTTP` or `SOCKS5` can only be chosen in YAML and JSON, it defaults to `HTTP`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  proxy:
+    type: HTTP
+    host: my-proxy.acme.com
+    port: 3128
+    username: user
+    password: "{{ secret('proxy.password') }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    proxy {
+        address("my-proxy.acme.com", 3128)
+        authenticate("user", "pass")
+    }
+}
+----
+--
+======
+
+a| *Connection strategy*: How the connections are created and shared among the minions. +
+*Optional*, defaults to `ON_DEMAND`. +
+`ON_DEMAND`: each minion opens its own connection at its first execution. The connection stays open for the steps `httpWith` when `keepConnectionAlive` is enabled, until `closeHttp` forces it closed. +
+`POOL`: a pool of `pool.size` connections is opened at the start of the step and shared by all the minions; a minion takes a connection from the pool for each request and gives it back afterwards. `pool` without `connectionStrategy` also selects `POOL`. +
+`WARMUP`: one connection for each scheduled minion is opened at the start of the step, before the load begins, so that the time to connect is not part of the measured requests. Each minion receives one of these connections at its first execution. With `shared` disabled (default), the connection of a minion is closed after its last execution; when enabled, it stays open until the end of the campaign. `shared` is only accepted with `WARMUP`, and `pool` is refused with `WARMUP`. +
+`POOL` and `WARMUP` always keep the connections alive.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  connectionStrategy:
+    strategyType: WARMUP
+    shared: false
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    connectionStrategy {
+        strategyType = ConnectionStrategyType.WARMUP
+        shared = false
+    }
+}
+----
+--
+======
+
+a| *Pool*: Pool of connections shared by all the minions, instead of one connection per minion. It reduces the overhead of repeated TCP and TLS handshakes. +
+*Optional*. +
+`size`: maximal number of connections in the pool, defaults to 1. +
+`checkHealthBeforeUse`: verifies a pooled connection before reusing it, to detect the stale connections, defaults to `false`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  pool: { size: 50, checkHealthBeforeUse: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    pool {
+        size = 50
+        checkHealthBeforeUse = true
+    }
+}
+----
+--
+======
+
+a| *Charset*: Charset of the texts. +
+*Optional*, defaults to `UTF-8`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  charset: ISO-8859-1
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    charset(Charsets.ISO_8859_1)
+}
+----
+--
+======
+
+a| *Maximal content length*: Maximal size of a response, in bytes. +
+*Optional*, defaults to 1048576.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  maxContentLength: 2097152
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    maxContentLength(2097152)
+}
+----
+--
+======
+
+a| *Compressed responses*: Accepts and inflates the compressed responses. +
+*Optional*, defaults to `false`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  inflate: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    inflate()
+}
+----
+--
+======
+
+a| *Redirections*: Follows the redirections, up to a maximal number. Setting `maxRedirections` enables the redirections. +
+*Optional*, no redirection by default, at most 10 when enabled.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+`connect.followRedirections: true`, `connect.maxRedirections: 5`
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    followRedirections(5)
+}
+----
+--
+======
+
+a| *Request*: Request to send, in `http` and `httpWith`. +
+*Required*. +
+In Kotlin, built with `simple`, `form` or `multipart`, the method and the URI, then `addHeader`, `addParameter`, `body` for a simple request, `addAttribute` and `addFileUpload` for a form or multipart request. +
+In YAML and JSON: +
+`kind`: `simple`, `form` or `multipart`, defaults to `simple`. +
+`method`: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, `TRACE` or `CONNECT`, defaults to `GET`. +
+`uri`: absolute or relative to the URL of the connection, required. +
+`headers`: headers by name. +
+`parameters`: query parameters by name, with a value or a list of values. +
+`body`: body of a simple request, a text, or an object or a list sent in JSON; exclusive with `base64Body`, the binary body in base64. +
+`contentType`: content type of the body, defaults to `application/json` for an object or a list. +
+`fields`: fields of a form or multipart request, by name. +
+`parts`: files of a multipart request, each with `name` and `filename` (required), `content` (text) or `base64` (bytes), and `contentType`, which defaults to `text/plain`, or `application/octet-stream` in base64. +
+All the properties except `kind`, `method` and the `name`, `filename` and `contentType` of the parts are templates that can use the variables `input` and `context`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+request:
+  method: POST
+  uri: /orders
+  headers: { X-Minion: "{{ context.minionId }}" }
+  parameters: { page: 1, tags: [ a, b ] }
+  body: Hello
+  contentType: text/plain
+----
+or `request: /orders` for a GET request.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+request { context, input ->
+    simple(HttpMethod.POST, "/orders")
+        .addHeader("X-Minion", context.minionId)
+        .addParameter("page", "1")
+        .body("Hello", HttpHeaderValues.TEXT_PLAIN)
+}
+----
+--
+======
+
+a| *Deserialization*: Conversion of the body of the response. In Kotlin, into the given class, with the first deserializer matching the content type (JSON and XML by default). In YAML and JSON: `string`, `json` or `bytes`. +
+*Optional*, defaults to a text.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+deserialize: json
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.http { ... }
+.deserialize(Order::class)
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+The step forwards the result of the request: the input under `input`, the response under `response` and the meters of the request under `meters`, such as `timeToSuccessfulConnect`, `timeToFirstByte` and `timeToLastByte`. The response contains `statusCode`, `status`, `headers`, `cookies`, `contentType`, `body` (converted with `deserialize`, a text by default) and `bodyBytes`.
+
+When the request fails, for example when the connection cannot be established or the server does not answer in time, the step fails and the minion does not go further.
+
+===== Examples
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - netty.http: # <1>
+      name: my-http
+      connect: # <2>
+        url: "{{ config('target.url') }}"
+        version: HTTP_1_1
+        connectTimeout: 5s
+        keepConnectionAlive: true
+        tls: { disableCertificateVerification: true }
+      request: # <3>
+        method: POST
+        uri: /orders
+        headers: { X-Minion: "{{ context.minionId }}" }
+        body: { product: shoe, quantity: 2 }
+      deserialize: json # <4>
+  - verify: input.response.statusCode == 200 && input.response.body.accepted # <5>
+----
+<1> Starts an HTTP step, as first step of the chain or after another step.
+<2> Connects to the server, whose path is the prefix of the relative URIs, and keeps the connection open for the following `httpWith` steps.
+<3> Sends a simple request, whose object body is sent in JSON.
+<4> Converts the body of the response: `string`, `json` or `bytes`, defaults to `string`.
+<5> Reads the response from `input.response`.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.netty()
+.http { <1>
+    name = "my-http"
+    connect { <2>
+        url("https://api.acme.com")
+        version = HttpVersion.HTTP_1_1
+        connectTimeout = Duration.ofSeconds(5)
+        keepConnectionAlive = true
+        tls { disableCertificateVerification = true }
+    }
+    request { context, input -> <3>
+        simple(HttpMethod.POST, "/orders")
+            .addHeader("X-Minion", context.minionId)
+            .body("{\"product\":\"shoe\",\"quantity\":2}", HttpHeaderValues.APPLICATION_JSON)
+    }
+}
+.deserialize(OrderConfirmation::class) <4>
+.verify { result -> <5>
+    assertThat(result.response?.statusCode).isEqualTo(200)
+    assertThat(result.response?.body?.accepted).isTrue()
+}
+----
+<1> Enter the Netty plugin namespace and start an HTTP step.
+<2> Connect to the server, whose path is the prefix of the relative URIs, and keep the connection open for the following `httpWith` steps.
+<3> Build the request with the functions `simple`, `form` or `multipart`, from the step context and the input.
+<4> Deserialize the body of the response into the given class, with the first deserializer matching its content type: JSON and XML are supported by default.
+<5> Read the response from `response`.
+--
+======
+
+A pool of connections, shared by all the minions:
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - netty.http:
+      name: pooled-http
+      connect:
+        url: https://api.acme.com
+        version: HTTP_2_0
+        pool: { size: 50, checkHealthBeforeUse: true } # <1>
+      request: /products
+----
+<1> Shares a pool of 50 connections among all the minions, with the strategy `POOL`.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.netty()
+.http {
+    name = "pooled-http"
+    connect {
+        url("https://api.acme.com")
+        version = HttpVersion.HTTP_2_0
+        pool { <1>
+            size = 50
+            checkHealthBeforeUse = true
+        }
+    }
+    request { _, _ -> simple(HttpMethod.GET, "/products") }
+}
+----
+<1> Shares a pool of 50 connections among all the minions, with the strategy `POOL`.
+--
+======
+
+Connections opened for all the minions before the load starts:
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - netty.http:
+      name: warmed-http
+      connect:
+        url: https://api.acme.com
+        connectionStrategy: { strategyType: WARMUP } # <1>
+      request: /products
+----
+<1> Opens one connection for each minion at the start of the step, with the strategy `WARMUP`.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.netty()
+.http {
+    name = "warmed-http"
+    connect {
+        url("https://api.acme.com")
+        connectionStrategy { <1>
+            strategyType = ConnectionStrategyType.WARMUP
+        }
+    }
+    request { _, _ -> simple(HttpMethod.GET, "/products") }
+}
+----
+<1> Opens one connection for each minion at the start of the step, with the strategy `WARMUP`.
+--
+======
+
+Reference Documentation::
+Refer to the https://netty.io/wiki/index.html[Netty documentation] for further configuration and parameter information.
+
+==== HTTP WITH step
+
+The `httpWith` step executes an HTTP request, reusing the connection created by a previous `http` step.
+
+Ancestor::
+Step
+
+Functionality::
+* The `httpWith` step is a direct or indirect follower of an `http` step. It specifies the name of the step that owns the connection, and reuses a connection of that step as it was created: from the pool, or the connection attached to the minion.
+* `httpWith` cannot configure the connection differently than the `http` step it relates to: the URL, the version, TLS and the proxy are the ones of that step.
+
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Step owning the connection*: Name of the `http` step whose connection is used. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+netty.httpWith:
+  step: my-http
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.netty().httpWith("my-http")
+----
+--
+======
+
+a| *Request*: Request to send, in `http` and `httpWith`. +
+*Required*. +
+In Kotlin, built with `simple`, `form` or `multipart`, the method and the URI, then `addHeader`, `addParameter`, `body` for a simple request, `addAttribute` and `addFileUpload` for a form or multipart request. +
+In YAML and JSON: +
+`kind`: `simple`, `form` or `multipart`, defaults to `simple`. +
+`method`: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, `TRACE` or `CONNECT`, defaults to `GET`. +
+`uri`: absolute or relative to the URL of the connection, required. +
+`headers`: headers by name. +
+`parameters`: query parameters by name, with a value or a list of values. +
+`body`: body of a simple request, a text, or an object or a list sent in JSON; exclusive with `base64Body`, the binary body in base64. +
+`contentType`: content type of the body, defaults to `application/json` for an object or a list. +
+`fields`: fields of a form or multipart request, by name. +
+`parts`: files of a multipart request, each with `name` and `filename` (required), `content` (text) or `base64` (bytes), and `contentType`, which defaults to `text/plain`, or `application/octet-stream` in base64. +
+All the properties except `kind`, `method` and the `name`, `filename` and `contentType` of the parts are templates that can use the variables `input` and `context`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+request:
+  method: POST
+  uri: /orders
+  headers: { X-Minion: "{{ context.minionId }}" }
+  parameters: { page: 1, tags: [ a, b ] }
+  body: Hello
+  contentType: text/plain
+----
+or `request: /orders` for a GET request.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+request { context, input ->
+    simple(HttpMethod.POST, "/orders")
+        .addHeader("X-Minion", context.minionId)
+        .addParameter("page", "1")
+        .body("Hello", HttpHeaderValues.TEXT_PLAIN)
+}
+----
+--
+======
+
+a| *Deserialization*: Conversion of the body of the response. In Kotlin, into the given class, with the first deserializer matching the content type (JSON and XML by default). In YAML and JSON: `string`, `json` or `bytes`. +
+*Optional*, defaults to a text.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+deserialize: json
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.http { ... }
+.deserialize(Order::class)
+----
+--
+======
+
+a| *Iterations*: Number of times each minion executes the step, with the option common to all the steps: `iterate(100)` in Kotlin. +
+*Optional*, defaults to 1.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+iterate: { times: 100 }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+iterate(100)
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+The same as the <<_http_step,`http` step>>.
+
+===== Examples
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - netty.httpWith: # <1>
+      step: my-http
+      request: { kind: form, method: POST, uri: /form, fields: { color: blue } } # <2>
+      deserialize: json
+  - netty.httpWith:
+      step: my-http
+      request: /health # <3>
+      iterate: { times: 10 } # <4>
+----
+<1> Reuses the connection of the step `my-http`.
+<2> Sends a form.
+<3> The short form of the request is the URI of a GET request.
+<4> Sends the request 10 times on the same connection.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.netty().httpWith("my-http") { <1>
+    request { _, _ -> form(HttpMethod.POST, "/form").addAttribute("color", "blue") } <2>
+}.deserialize(Map::class)
+.netty().httpWith("my-http") {
+    request { _, _ -> simple(HttpMethod.GET, "/health") } <3>
+    iterate(10) <4>
+}
+----
+<1> Reuse the connection of the step `my-http`.
+<2> Send a form.
+<3> Send a GET request.
+<4> Send the request 10 times on the same connection.
+--
+======
+
+==== CLOSE HTTP step
+
+The `closeHttp` step closes the HTTP connection attached to the minion, and created by a direct or indirect ancestor `http` step, when the minion has completed its last execution.
+
+It is a best practice to use a `closeHttp` step when an HTTP connection is reused across several steps without a pool of connections.
+
+Ancestor::
+Step
+
+Functionality::
+The `closeHttp` step is a direct or indirect follower of an `http` step that keeps the connection open. It forwards the input it receives to the next steps unchanged.
+
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Step owning the connection*: Name of the `http` step whose connection is closed. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+netty.closeHttp: my-http
+# or
+netty.closeHttp: { step: my-http }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.netty().closeHttp("my-http")
+----
+--
+======
+|===
+
+===== Output
+
+The input of the step, unchanged.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - netty.closeHttp: my-http # <1>
+----
+<1> Closes the connection of the step `my-http`. The short form is equivalent to `netty.closeHttp: {{ step: my-http }}`.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.netty().closeHttp("my-http") <1>
+----
+<1> Close the connection of the step `my-http`.
+--
+======
+
+==== HTTP defaults
+
+The defaults apply to the `http` steps. The steps `httpWith` and `closeHttp` use the connection of their `http` step: only the monitoring applies to `httpWith`. The defaults are written once in the scenario, and the steps can still override them.
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection of the `http` steps, with the same options as their `connect`. The defaults are applied first, then the `connect` of the step overrides them option by option. +
+*Optional*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+httpConnection:
+  url: https://api.acme.com
+  version: HTTP_2_0
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+httpConnection {
+    url("https://api.acme.com")
+    version = HttpVersion.HTTP_2_0
+}
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by all the Netty steps. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring {
+    events = true
+    meters = true
+}
+----
+--
+======
+|===
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+scenario:
+  name: my-scenario
+  defaults:
+    netty:
+      httpConnection: { url: "{{ config('target.url') }}", version: HTTP_2_0 } # <1>
+      monitoring: { events: true, meters: true } # <2>
+load:
+  - netty.http:
+      connect: { connectionStrategy: { strategyType: WARMUP } } # <3>
+      request: /
+----
+<1> Connection of the following `http` steps.
+<2> Monitoring of all the Netty steps.
+<3> The step only completes the connection of the defaults.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+scenario {
+  netty().defaults {
+    httpConnection { <1>
+      url("https://api.acme.com")
+      version = HttpVersion.HTTP_2_0
+    }
+    monitoring { <2>
+      events = true
+      meters = true
+    }
+  }
+}
+// ...
+.netty().http {
+    connect { connectionStrategy { strategyType = ConnectionStrategyType.WARMUP } } <3>
+    request { _, _ -> simple(HttpMethod.GET, "/") }
+}
+----
+<1> Connection of the following `http` steps.
+<2> Monitoring of all the Netty steps.
+<3> The step only completes the connection of the defaults.
+--
+======
 
 === TCP steps
 
 The TCP step model allows establishing connections to TCP servers and exchanging byte-level data.
 Two main patterns are supported: simple connections with built-in lifecycle management, and connection reuse across multiple steps.
 
-==== TCP step (simple connection)
+==== TCP step
 
 The `tcp` step creates a TCP connection, sends a request, and either maintains or closes the connection based on configuration.
 
@@ -41,8 +1271,504 @@ Functionality::
 
 When connections are kept open without a pool, use a `closeTcp` step at the end of the workflow to properly close the connection and avoid system resource saturation.
 
-Example::
+===== Configuration
+
+The options of the connection are set in `connect`, which is optional in Kotlin as in YAML and JSON: the <<_tcp_defaults,TCP defaults>> are applied first, then `connect` overrides only the options it sets. The port must be set in `connect` or in the defaults.
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Address*: Remote host and port to connect to. +
+The port is *required*, in `connect` or in the <<_tcp_defaults,defaults>> `tcpConnection`. The host defaults to the one of the defaults, or `localhost`.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+connect:
+  host: remote-server.acme.com
+  port: 9000
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    address("remote-server.acme.com", 9000)
+}
+----
+--
+======
+
+a| *Connection timeout*: Maximal duration to establish a connection before timing out. +
+*Optional*, defaults to 10 seconds.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  connectTimeout: 5s
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    connectTimeout = Duration.ofSeconds(5)
+}
+----
+--
+======
+
+a| *Read timeout*: Maximal duration to wait for a response after sending a request. +
+*Optional*, defaults to 10 seconds.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  readTimeout: 5s
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    readTimeout = Duration.ofSeconds(5)
+}
+----
+--
+======
+
+a| *Shutdown timeout*: Maximal duration to gracefully close a connection. +
+*Optional*, defaults to 10 seconds.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  shutdownTimeout: 5s
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    shutdownTimeout = Duration.ofSeconds(5)
+}
+----
+--
+======
+
+a| *Send buffer size*: Size of the buffer used to prepare data for transmission, in bytes. +
+*Optional*, defaults to the value of the operating system.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  sendBufferSize: 2048
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    sendBufferSize = 2048
+}
+----
+--
+======
+
+a| *Receive buffer size*: Size of the buffer used to receive incoming data, in bytes. +
+*Optional*, defaults to the value of the operating system.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  receiveBufferSize: 2048
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    receiveBufferSize = 2048
+}
+----
+--
+======
+
+a| *Channel options*: Options of the Netty channel for advanced tuning, by name, with a boolean, integer or text value in YAML. +
+*Optional*, defaults to the values of Netty and the operating system.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  channelOptions:
+    SO_KEEPALIVE: true
+    SO_REUSEADDR: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    nettyChannelOption(ChannelOption.SO_REUSEADDR, true)
+}
+----
+for one option, or:
+[source,kotlin]
+----
+connect {
+    nettyChannelOptions(
+        ChannelOption.SO_KEEPALIVE to true,
+        ChannelOption.TCP_NODELAY to true,
+        ChannelOption.CONNECT_TIMEOUT_MILLIS to 5000,
+        ChannelOption.SO_REUSEADDR to true
+    )
+}
+----
+--
+======
+
+a| *No delay*: Disables the Nagle algorithm for reduced latency at the cost of potential throughput reduction. When `true`, data is sent immediately. +
+*Optional*, defaults to `true`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  noDelay: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    noDelay = true
+}
+----
+--
+======
+
+a| *Keep the connection alive*: Keeps the connection open across multiple steps instead of closing it after each request. +
+*Optional*, defaults to `false`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  keepConnectionAlive: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    keepConnectionAlive = true
+}
+----
+--
+======
+
+a| *TLS*: Enables SSL/TLS encryption of the connection. +
+*Optional*, no encryption by default. +
+`disableCertificateVerification`: trusts all the certificates, defaults to `false`. +
+`protocols`: allowed SSL/TLS protocol versions, defaults to the ones of Netty. +
+`ciphers`: supported cipher suites, defaults to the ones of Netty and the JDK.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  tls:
+    disableCertificateVerification: true
+    protocols: [ TLSv1.2, TLSv1.3 ]
+    ciphers:
+      - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+      - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    tls {
+        disableCertificateVerification = true
+        protocols("TLSv1.2", "TLSv1.3")
+        ciphers(
+            "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+            "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+        )
+    }
+}
+----
+--
+======
+
+a| *Proxy*: Routes the connection through a SOCKS proxy. +
+*Optional*, direct connection by default. +
+The host and port are required with a proxy; the user name and password are optional and go together. +
+The type `SOCKS4` or `SOCKS5` can only be chosen in YAML and JSON, it defaults to `SOCKS4`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  proxy:
+    type: SOCKS5
+    host: my-proxy.acme.com
+    port: 9876
+    username: tunnel_user
+    password: "{{ secret('proxy.password') }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    proxy {
+        address("my-proxy.acme.com", 9876)
+        authenticate("tunnel_user", "secure_pass")
+    }
+}
+----
+--
+======
+
+a| *Connection strategy*: How the connections are created and shared among the minions. +
+*Optional*, defaults to `ON_DEMAND`. +
+`ON_DEMAND`: each minion opens its own connection at its first execution. The connection stays open for the steps `tcpWith` when `keepConnectionAlive` is enabled, until `closeTcp` forces it closed. +
+`POOL`: a pool of `pool.size` connections is opened at the start of the step and shared by all the minions; a minion takes a connection from the pool for each request and gives it back afterwards. `pool` without `connectionStrategy` also selects `POOL`. +
+`WARMUP`: one connection for each scheduled minion is opened at the start of the step, before the load begins, so that the time to connect is not part of the measured requests. Each minion receives one of these connections at its first execution. With `shared` disabled (default), the connection of a minion is closed after its last execution; when enabled, it stays open until the end of the campaign. `shared` is only accepted with `WARMUP`, and `pool` is refused with `WARMUP`. +
+`POOL` and `WARMUP` always keep the connections alive.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  connectionStrategy:
+    strategyType: WARMUP
+    shared: false
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    connectionStrategy {
+        strategyType = ConnectionStrategyType.WARMUP
+        shared = false
+    }
+}
+----
+--
+======
+
+a| *Pool*: Pool of connections shared by all the minions, instead of one connection per minion. It reduces the overhead of repeated TCP handshakes. +
+*Optional*. +
+`size`: maximal number of connections in the pool, defaults to 1. +
+`checkHealthBeforeUse`: verifies a pooled connection before reusing it, to detect the stale connections, defaults to `false`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  pool: { size: 50, checkHealthBeforeUse: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    pool {
+        size = 50
+        checkHealthBeforeUse = true
+    }
+}
+----
+--
+======
+
+a| *Request*: Payload to send, from the step context and the input. In Kotlin, a function of the step context and the input returning a `ByteArray`. In YAML and JSON, exactly one of `text` (encoded in UTF-8), `base64` or `hex` (with an even number of digits), which are templates that can use the variables `input` and `context`. +
+*Optional*, defaults to no byte.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+`request: { text: "Hello, {{ input.name }}!" }` +
+or `request: { base64: SGVsbG8= }` +
+or `request: { hex: 48656c6c6f }`
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+request { context, input ->
+    "Hello, server!".toByteArray(StandardCharsets.UTF_8)
+}
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+The step forwards the result of the request: the input under `input`, the received bytes under `response` and the meters of the request under `meters`, such as `timeToSuccessfulConnect`, `timeToFirstByte` and `timeToLastByte`.
+
+===== Examples
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - netty.tcp: # <1>
+      name: my-tcp # <2>
+      connect:
+        host: remote-server.acme.com # <3>
+        port: 9000
+        noDelay: true # <4>
+        keepConnectionAlive: true # <5>
+      request: { text: My TCP request } # <6>
+  - verify: input.meters.timeToSuccessfulConnect < duration('1s') # <7>
+----
+<1> Starts a TCP step, as first step of the chain or after another step.
+<2> Names the step for later reference by `netty.tcpWith` or `netty.closeTcp`.
+<3> Sets the remote server address and port.
+<4> Disables the Nagle algorithm for reduced latency.
+<5> Keeps the connection open across multiple steps for reuse.
+<6> Defines the payload to send: a `text` encoded in UTF-8, or bytes in `base64` or `hex`, all templates.
+<7> Verifies that the connection was established within 1 second.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 .start()
@@ -57,6 +1783,7 @@ Example::
     request { stepContext, input -> <6>
         "My TCP request".toByteArray(StandardCharsets.UTF_8)
     }
+}
 .verify { <7>
     assertThat(it.meters.timeToSuccessfulConnect)
         .isNotNull()
@@ -70,13 +1797,78 @@ Example::
 <5> Keep the connection open across multiple steps for reuse.
 <6> Define the payload to send; returns a `ByteArray` from the input or context.
 <7> Verify that the connection was established within 1 second.
+--
+======
+
+[[_tcp_with_connection_pooling]]
+With a pool of connections (strategy `POOL`), which maintains reusable connections and balances them across the minions:
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - netty.tcp: # <1>
+      name: pooled-tcp
+      connect:
+        host: remote-server.acme.com
+        port: 9000
+        noDelay: true
+        pool: { size: 50 } # <2>
+      request: { text: Request via pool }
+  - netty.tcpWith: # <3>
+      step: pooled-tcp
+      request: { text: Another request via pool }
+      iterate: { times: 50 } # <4>
+----
+<1> Creates a TCP step with connection pooling enabled.
+<2> Sets the pool to maintain 50 concurrent connections, distributed among minions.
+<3> Reuses a pooled connection for the next request.
+<4> Sends 50 additional requests, each pulling from the pool.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.start()
+.netty()
+.tcp { <1>
+    name = "pooled-tcp"
+    connect {
+        address("remote-server.acme.com", 9000)
+        noDelay = true
+        pool { size = 50 } <2>
+    }
+    request {stepContext, input -> "Request via pool".toByteArray() }
+}
+.netty().tcpWith("pooled-tcp") { <3>
+    request { stepContext, input -> "Another request via pool".toByteArray() }
+    iterate(50) <4>
+}
+----
+<1> Create a TCP step with connection pooling enabled.
+<2> Set the pool to maintain 50 concurrent connections, distributed among minions.
+<3> Reuse a pooled connection for the next request.
+<4> Send 50 additional requests, each pulling from the pool.
+--
+======
 
 //-
+
+Tips::
+* Pooling is ideal for high-concurrency scenarios with many minions.
+* No `closeTcp` is needed when using pooling; connections are managed automatically.
+* Tune `pool.size` based on server capacity and target concurrency.
+* Enable `pool.checkHealthBeforeUse` to detect and refresh stale connections.
 
 Reference Documentation::
 Refer to the https://netty.io/wiki/index.html[Netty documentation] for advanced channel configuration and tuning options.
 
-==== TCP WITH step (connection reuse)
+==== TCP WITH step
 
 The `tcpWith` step reuses an existing TCP connection created by a preceding `tcp` step, avoiding the overhead of repeated connection establishment.
 
@@ -89,8 +1881,143 @@ Functionality::
 * Sends a new request payload on the existing connection.
 * Does not establish a new connection or renegotiate TLS.
 
-Example::
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Step owning the connection*: Name of the `tcp` step whose connection is used. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+netty.tcpWith:
+  step: my-tcp
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.netty().tcpWith("my-tcp")
+----
+--
+======
+
+a| *Request*: Payload to send, from the step context and the input. In Kotlin, a function of the step context and the input returning a `ByteArray`. In YAML and JSON, exactly one of `text` (encoded in UTF-8), `base64` or `hex` (with an even number of digits), which are templates that can use the variables `input` and `context`. +
+*Optional*, defaults to no byte.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+`request: { text: "Hello, {{ input.name }}!" }` +
+or `request: { base64: SGVsbG8= }` +
+or `request: { hex: 48656c6c6f }`
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+request { context, input ->
+    "Hello, server!".toByteArray(StandardCharsets.UTF_8)
+}
+----
+--
+======
+
+a| *Iterations*: Number of times each minion executes the step, with the option common to all the steps: `iterate(100)` in Kotlin. +
+*Optional*, defaults to 1.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+iterate: { times: 100 }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+iterate(100)
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+The same as the <<_tcp_step,`tcp` step>>.
+
+===== Examples
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - netty.tcp: # <1>
+      name: my-tcp
+      connect: { host: remote-server.acme.com, port: 9000, noDelay: true, keepConnectionAlive: true }
+      request: { text: First request }
+  - netty.tcpWith: # <2>
+      name: reuse-tcp
+      step: my-tcp
+      request: { text: Second request } # <3>
+      iterate: { times: 100 } # <4>
+----
+<1> Establishes a TCP connection named `my-tcp` with `keepConnectionAlive: true`.
+<2> Reuses the connection of the step `my-tcp` for a second request.
+<3> Sends a different payload on the same connection.
+<4> Repeats this request 100 times on the same connection.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 .netty().tcp { <1>
@@ -112,6 +2039,8 @@ Example::
 <2> Reuse the connection from `"my-tcp"` for a second request.
 <3> Send a different payload on the same connection.
 <4> Repeat this request 100 times on the same connection.
+--
+======
 
 //-
 
@@ -140,8 +2069,67 @@ Functionality::
 
 It is best practice to use `closeTcp` when reusing a TCP connection across multiple steps without a connection pool.
 
-Example::
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Step owning the connection*: Name of the `tcp` step whose connection is closed. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+netty.closeTcp: my-tcp
+# or
+netty.closeTcp: { step: my-tcp }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.netty().closeTcp("my-tcp")
+----
+--
+======
+|===
+
+===== Output
+
+The input of the step, unchanged.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - netty.tcp:
+      name: my-tcp
+      connect: { host: remote-server.acme.com, port: 9000, keepConnectionAlive: true }
+      request: { text: Hello }
+  - netty.tcpWith:
+      step: my-tcp
+      request: { text: Goodbye }
+  - netty.closeTcp: my-tcp # <1>
+----
+<1> Closes the TCP connection associated with `my-tcp`. The short form is equivalent to `netty.closeTcp: { step: my-tcp }`.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 .netty().tcp {
@@ -158,50 +2146,133 @@ Example::
 .closeTcp("my-tcp") <1>
 ----
 <1> Closes the TCP connection associated with `"my-tcp"`.
+--
+======
 
 //-
 
 Reference Documentation::
 Refer to the https://netty.io/wiki/index.html[Netty documentation] for connection lifecycle management.
 
-==== TCP with connection pooling
+==== TCP defaults
 
-TCP connection pooling maintains a pool of reusable connections, automatically balancing load across minions.
+The defaults apply to the `tcp` steps. The steps `tcpWith` and `closeTcp` use the connection of their `tcp` step: only the monitoring applies to `tcpWith`. The defaults are written once in the scenario, and the steps can still override them.
 
-Pattern::
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection of the `tcp` steps, with the same options as their `connect`. The defaults are applied first, then the `connect` of the step overrides them option by option: a step can for example only set another `port`. +
+*Optional*.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+tcpConnection:
+  host: remote-server.acme.com
+  port: 9000
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+tcpConnection {
+    address("remote-server.acme.com", 9000)
+}
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by all the Netty steps. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring {
+    events = true
+    meters = true
+}
+----
+--
+======
+|===
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+scenario:
+  name: my-scenario
+  defaults:
+    netty:
+      tcpConnection: { host: remote-server.acme.com, port: 9000, keepConnectionAlive: true } # <1>
+      monitoring: { events: true, meters: true } # <2>
+load:
+  - netty.tcp:
+      connect: { port: 9001 } # <3>
+      request: { text: Hello }
+----
+<1> Connection of the following `tcp` steps.
+<2> Monitoring of all the Netty steps.
+<3> The step only completes the connection of the defaults.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
-.start()
-.netty()
-.tcp { <1>
-    name = "pooled-tcp"
-    connect {
-        address("remote-server.acme.com", 9000)
-        noDelay = true
-        pool { size = 50 } <2>
+scenario {
+  netty().defaults {
+    tcpConnection { <1>
+      address("remote-server.acme.com", 9000)
+      keepConnectionAlive = true
     }
-    request {stepContext, input -> "Request via pool".toByteArray() }
+    monitoring { <2>
+      events = true
+      meters = true
+    }
+  }
 }
-.netty().tcpWith("pooled-tcp") { <3>
-    request { stepContext, input -> "Another request via pool".toByteArray() }
-    iterate(50) <4>
+// ...
+.netty().tcp {
+    connect { address("remote-server.acme.com", 9001) } <3>
+    request { _, _ -> "Hello".toByteArray() }
 }
 ----
-<1> Create a TCP step with connection pooling enabled.
-<2> Set the pool to maintain 50 concurrent connections, distributed among minions.
-<3> Reuse a pooled connection for the next request.
-<4> Send 50 additional requests, each pulling from the pool.
+<1> Connection of the following `tcp` steps.
+<2> Monitoring of all the Netty steps.
+<3> The step only completes the connection of the defaults.
+--
+======
 
-//-
+=== UDP steps
 
-Tips::
-* Pooling is ideal for high-concurrency scenarios with many minions.
-* No `closeTcp` is needed when using pooling; connections are managed automatically.
-* Tune `pool.size` based on server capacity and target concurrency.
-* Enable `pool.checkHealthBeforeUse` to detect and refresh stale connections.
-
-=== UDP step
+==== UDP step
 
 The UDP step sends datagrams to a UDP endpoint and receives responses.
 
@@ -212,40 +2283,426 @@ Functionality::
 * Creates UDP datagrams and sends them to the specified endpoint.
 * Receives responses back from the endpoint (if available).
 
-Example::
+===== Configuration
+
+The options of the connection are set in `connect`, which is optional in Kotlin as in YAML and JSON: the <<_udp_defaults,UDP defaults>> are applied first, then `connect` overrides only the options it sets. The port must be set in `connect` or in the defaults.
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Address*: Remote host and port to send the datagrams to. +
+The port is *required*, in `connect` or in the <<_udp_defaults,defaults>> `udpConnection`. The host defaults to the one of the defaults, or `localhost`.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+connect:
+  host: remote-server.acme.com
+  port: 5000
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    address("remote-server.acme.com", 5000)
+}
+----
+--
+======
+
+a| *Read timeout*: Maximal duration to wait for a response. +
+*Optional*, defaults to 10 seconds.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  readTimeout: 5s
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    readTimeout = Duration.ofSeconds(5)
+}
+----
+--
+======
+
+a| *Shutdown timeout*: Maximal duration to close the channel. +
+*Optional*, defaults to 10 seconds.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  shutdownTimeout: 5s
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    shutdownTimeout = Duration.ofSeconds(5)
+}
+----
+--
+======
+
+a| *Send buffer size*: Size of the buffer to send data, in bytes. +
+*Optional*, defaults to the value of the operating system.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  sendBufferSize: 2048
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    sendBufferSize = 2048
+}
+----
+--
+======
+
+a| *Receive buffer size*: Size of the buffer to receive data, in bytes. +
+*Optional*, defaults to the value of the operating system.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  receiveBufferSize: 2048
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    receiveBufferSize = 2048
+}
+----
+--
+======
+
+a| *Channel options*: Options of the Netty channel, as for the TCP steps. +
+*Optional*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  channelOptions: { SO_REUSEADDR: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    nettyChannelOption(ChannelOption.SO_REUSEADDR, true)
+}
+----
+or `nettyChannelOptions(...)` for several options.
+--
+======
+
+a| *Request*: Payload of the datagram, as for the TCP steps. +
+*Optional*, defaults to no byte.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+`request: { text: UDP datagram content }`, or `base64` or `hex`
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+request { context, input ->
+    "UDP datagram content".toByteArray(StandardCharsets.UTF_8)
+}
+----
+--
+======
+
+a| *Iterations*: Number of datagrams sent by each minion, with the option common to all the steps. +
+*Optional*, defaults to 1.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+iterate: { times: 10 }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+iterate(10)
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+The step forwards the result of the request: the input under `input`, the received bytes under `response` and the meters of the request under `meters`.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - netty.udp: # <1>
+      connect:
+        host: remote-server.acme.com # <2>
+        port: 5000
+        readTimeout: 2s # <3>
+      request: { text: My UDP datagram } # <4>
+      iterate: { times: 5 } # <5>
+----
+<1> Starts a UDP step, as first step of the chain or after another step.
+<2> Specifies the remote endpoint address and port.
+<3> Sets the maximal time to wait for a response.
+<4> Defines the datagram payload: a `text` encoded in UTF-8, or bytes in `base64` or `hex`, all templates.
+<5> Repeats the step 5 times for each minion.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 .start()
 .netty()
 .udp { <1>
-    iterations = 5 <2>
     connect {
-        address("remote-server.acme.com", 5000) <3>
-        connectTimeout = Duration.ofSeconds(2) <4>
+        address("remote-server.acme.com", 5000) <2>
+        readTimeout = Duration.ofSeconds(2) <3>
     }
-    request { context, input -> <5>
+    request { context, input -> <4>
         "My UDP datagram".toByteArray(StandardCharsets.UTF_8)
     }
+    iterate(5) <5>
 }
 ----
 <1> Enter the Netty plugin namespace and start a UDP step.
-<2> Each minion sends 5 datagrams to the endpoint.
-<3> Specify the remote endpoint address and port.
-<4> Set the maximum time allowed to establish the UDP channel.
-<5> Generates the datagram payload from the input or context.
-
-//-
+<2> Specify the remote endpoint address and port.
+<3> Set the maximal time to wait for a response.
+<4> Generates the datagram payload from the input or context.
+<5> Each minion sends 5 datagrams to the endpoint.
+--
+======
 
 Tips::
-* Increase `iterations` to send multiple datagrams per minion.
+* Increase the iterations with `iterate` to send multiple datagrams per minion.
 * UDP is ideal for stateless, request-response scenarios (DNS, metrics, etc.).
 * Response timeouts can be controlled via `readTimeout`.
 
-//-
-
 Reference Documentation::
 Refer to the https://netty.io/wiki/index.html[Netty documentation] for UDP protocol details.
+
+==== UDP defaults
+
+The defaults apply to the `udp` steps. The defaults are written once in the scenario, and the steps can still override them.
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection of the `udp` steps, with the same options as their `connect`. The defaults are applied first, then the `connect` of the step overrides them option by option. +
+*Optional*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+udpConnection:
+  host: remote-server.acme.com
+  port: 5000
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+udpConnection {
+    address("remote-server.acme.com", 5000)
+}
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by all the Netty steps. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring {
+    events = true
+    meters = true
+}
+----
+--
+======
+|===
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+scenario:
+  name: my-scenario
+  defaults:
+    netty:
+      udpConnection: { host: remote-server.acme.com, port: 5000 } # <1>
+      monitoring: { events: true, meters: true } # <2>
+load:
+  - netty.udp:
+      connect: { readTimeout: 2s } # <3>
+      request: { text: Hello }
+----
+<1> Connection of the following `udp` steps.
+<2> Monitoring of all the Netty steps.
+<3> The step only completes the connection of the defaults.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+scenario {
+  netty().defaults {
+    udpConnection { <1>
+      address("remote-server.acme.com", 5000)
+    }
+    monitoring { <2>
+      events = true
+      meters = true
+    }
+  }
+}
+// ...
+.netty().udp {
+    connect { readTimeout = Duration.ofSeconds(2) } <3>
+    request { _, _ -> "Hello".toByteArray() }
+}
+----
+<1> Connection of the following `udp` steps.
+<2> Monitoring of all the Netty steps.
+<3> The step only completes the connection of the defaults.
+--
+======
 
 === MQTT steps
 
@@ -264,8 +2721,291 @@ Functionality::
 * Supports configurable Quality of Service (QoS) and message retention.
 * Each `MqttPublishRecord` can specify topic, payload, QoS, and retention independently.
 
-Example::
+[[_mqtt_publish_step_configuration]]
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Host*: Host name or IP address of the broker. +
+*Optional*, defaults to `localhost`.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+connect:
+  host: mqtt-broker.acme.com
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    host = "mqtt-broker.acme.com"
+}
+----
+--
+======
+
+a| *Port*: Port of the broker: 1883 by standard, 8883 for MQTT over TLS. +
+*Optional*, defaults to 1883.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  port: 1883
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    port = 1883
+}
+----
+--
+======
+
+a| *Reconnection*: Reconnects when the connection is closed. +
+*Optional*, defaults to `true`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  reconnect: false
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    reconnect = false
+}
+----
+--
+======
+
+a| *Protocol*: Version of the MQTT protocol, for compatibility with the broker: `MQTT_3_1`, `MQTT_3_1_1` or `MQTT_5`. +
+*Optional*, defaults to `MQTT_3_1_1`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+protocol: MQTT_3_1_1
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+protocol(MqttVersion.MQTT_3_1_1)
+----
+--
+======
+
+a| *Client name*: Unique identifier of the client on the broker, used for the authentication and the tracking of the session. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+clientName: test-mqtt-client-1
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+clientName("test-mqtt-client-1")
+----
+--
+======
+
+a| *Authentication*: User name and password to authenticate on the broker. +
+*Optional*, no authentication by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+auth:
+  username: mqtt-user
+  password: "{{ secret('mqtt.password') }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+auth {
+    username = "mqtt-user"
+    password = "mqtt-password"
+}
+----
+--
+======
+
+a| *Records*: Messages to publish for each input. +
+*Required* in YAML and JSON: `records`, or `forEach` and `record`. +
+`value`: payload of the message, required. In YAML and JSON, a text is sent unchanged, bytes are decoded in UTF-8, and any other value is sent as JSON. +
+`topicName`: topic to publish to, required. +
+`qoS` (`qos` in YAML and JSON): `AT_MOST_ONCE` (0, best effort, the message may not arrive), `AT_LEAST_ONCE` (1, guaranteed delivery, duplicates possible) or `EXACTLY_ONCE` (2, guaranteed delivery exactly once), defaults to `AT_LEAST_ONCE`. +
+`retainedMessage`: the broker retains the last message of the topic for the future subscribers, defaults to `true`. +
+`properties`: MQTT properties of the message, only in Kotlin. +
+In YAML and JSON, the fields are templates that can use the variables `input` and `context`, and the item of `forEach`, named with `as` (defaults to `item`).
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+records:
+  - value: "sensor reading: 23.5C"
+    topicName: devices/sensors/temperature
+    qos: EXACTLY_ONCE
+    retainedMessage: true
+----
+or, for each item of a list:
+[source,yaml]
+----
+forEach: input.measures
+as: measure
+record:
+  topicName: "sensors/{{ measure.sensor }}"
+  value: "{{ measure }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+records { stepContext, input ->
+    listOf(
+        MqttPublishRecord(
+            value = "sensor reading: 23.5C",
+            topicName = "devices/sensors/temperature",
+            qoS = MqttQoS.EXACTLY_ONCE,
+            retainedMessage = true,
+            properties = MqttProperties()
+        )
+    )
+}
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+In YAML and JSON, `netty.mqttPublish` follows another step.
+
+===== Output
+
+The step forwards its input under `input`, the published records under `records` and the counts of records and bytes under `meters`.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - netty.mqttPublish: # <1>
+      connect:
+        host: mqtt-broker.acme.com # <2>
+        port: 1883 # <3>
+      protocol: MQTT_3_1_1 # <4>
+      clientName: publisher-client # <5>
+      records: # <6>
+        - value: "Sensor reading: 23.5°C" # <7>
+          topicName: devices/sensors/temperature # <8>
+          qos: EXACTLY_ONCE # <9>
+          retainedMessage: true # <10>
+----
+<1> Starts an MQTT publish step, after another step.
+<2> Specifies the MQTT broker hostname.
+<3> Sets the MQTT broker port (standard is 1883, 8883 for TLS).
+<4> Selects the MQTT protocol version for compatibility with the broker.
+<5> Sets the client identifier for the publisher on the broker.
+<6> Lists the records to publish for each input. Use `forEach`, `as` and `record` to create a record for each item of a list, see <<_mqtt_publish_step_configuration,the configuration>>.
+<7> Message payload: a text is sent unchanged, any other value is sent as JSON.
+<8> MQTT topic to publish to.
+<9> QoS level: `AT_MOST_ONCE` (0), `AT_LEAST_ONCE` (1), or `EXACTLY_ONCE` (2).
+<10> If `true`, broker retains the last message on this topic for new subscribers.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 .start()
@@ -299,6 +3039,8 @@ Example::
 <8> MQTT topic to publish to.
 <9> QoS level: `AT_MOST_ONCE` (0), `AT_LEAST_ONCE` (1), or `EXACTLY_ONCE` (2).
 <10> If `true`, broker retains the last message on this topic for new subscribers.
+--
+======
 
 //-
 
@@ -327,8 +3069,334 @@ Functionality::
 * Output can be deserialized to typed objects or strings via `.deserialize()`.
 * Concurrency controls how many subscriber tasks process messages in parallel.
 
-Example::
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Host*: Host name or IP address of the broker. +
+*Optional*, defaults to `localhost`.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+connect:
+  host: mqtt-broker.acme.com
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    host = "mqtt-broker.acme.com"
+}
+----
+--
+======
+
+a| *Port*: Port of the broker: 1883 by standard, 8883 for MQTT over TLS. +
+*Optional*, defaults to 1883.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  port: 1883
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    port = 1883
+}
+----
+--
+======
+
+a| *Reconnection*: Reconnects when the connection is closed. +
+*Optional*, defaults to `true`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  reconnect: false
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    reconnect = false
+}
+----
+--
+======
+
+a| *Protocol*: Version of the MQTT protocol, for compatibility with the broker: `MQTT_3_1`, `MQTT_3_1_1` or `MQTT_5`. +
+*Optional*, defaults to `MQTT_3_1_1`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+protocol: MQTT_3_1_1
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+protocol(MqttVersion.MQTT_3_1_1)
+----
+--
+======
+
+a| *Client name*: Unique identifier of the client on the broker, used for the authentication and the tracking of the session. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+clientName: test-mqtt-client-1
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+clientName("test-mqtt-client-1")
+----
+--
+======
+
+a| *Authentication*: User name and password to authenticate on the broker. +
+*Optional*, no authentication by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+auth:
+  username: mqtt-user
+  password: "{{ secret('mqtt.password') }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+auth {
+    username = "mqtt-user"
+    password = "mqtt-password"
+}
+----
+--
+======
+
+a| *Topic filter*: Filter of the topics to subscribe to. Supports the wildcards `+` (single level) and `#` (multiple levels). +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+topicFilter: devices/sensors/+/temperature
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+topicFilter("devices/sensors/+/temperature")
+----
+--
+======
+
+a| *Quality of service*: Quality of service of the subscription: `AT_MOST_ONCE`, `AT_LEAST_ONCE` or `EXACTLY_ONCE`. +
+*Optional*, defaults to `AT_LEAST_ONCE`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+qos: EXACTLY_ONCE
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+qoS(MqttQoS.EXACTLY_ONCE)
+----
+--
+======
+
+a| *Concurrency*: Number of concurrent subscriber threads. +
+*Optional*, defaults to 2.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+concurrency: 4
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+concurrency(4)
+----
+--
+======
+
+a| *Deserialization*: Deserializer of the received messages. In YAML and JSON: `bytes` (unchanged), `string` (UTF-8), `json` (maps, lists and values) or `jsonNode` (Jackson tree). +
+*Optional*, defaults to bytes.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+deserialize: string
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.mqttSubscribe { ... }
+.deserialize(MessageStringDeserializer::class)
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+In YAML and JSON, `netty.mqttSubscribe` is the first step of a chain.
+
+===== Output
+
+The step forwards one record for each received message, with the deserialized message under `value`, and `topicName`, `packetId`, `offset`, `consumedTimestamp` and `properties`.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - netty.mqttSubscribe: # <1>
+      connect:
+        host: mqtt-broker.acme.com # <2>
+        port: 1883 # <3>
+      protocol: MQTT_3_1_1 # <4>
+      clientName: subscriber-client # <5>
+      concurrency: 2 # <6>
+      topicFilter: devices/sensors/+/temperature # <7>
+      qos: AT_LEAST_ONCE # <8>
+      deserialize: string # <9>
+  - verify: input.value != '' # <10>
+----
+<1> Starts an MQTT subscribe step, as first step of the chain.
+<2> Specifies the MQTT broker hostname.
+<3> Sets the MQTT broker port.
+<4> Selects the MQTT protocol version.
+<5> Unique client identifier for the subscriber on the broker.
+<6> Number of concurrent subscriber tasks (threads) processing messages.
+<7> Topic filter with wildcard: `+` matches a single level, `#` matches multiple levels. Here matches `devices/sensors/*/temperature`.
+<8> QoS for subscriptions: guarantees matching the server's capability.
+<9> Deserializes the messages as texts: `bytes`, `string`, `json` or `jsonNode`, defaults to `bytes`.
+<10> Reads the deserialized message from `input.value`.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 .start()
@@ -359,6 +3427,8 @@ Example::
 <8> QoS for subscriptions: guarantees matching the server's capability.
 <9> Deserialize raw MQTT messages to strings (or JSON, byte arrays, etc.).
 <10> Processes each deserialized message in the workflow.
+--
+======
 
 //-
 
@@ -373,787 +3443,109 @@ Tips::
 Reference Documentation::
 Refer to the https://mqtt.org/[MQTT specification] for topic filter syntax and QoS semantics.
 
-== Configuration
+==== MQTT defaults
 
-=== DSL parameters
+The defaults apply to the steps `mqttPublish` and `mqttSubscribe`. The defaults are written once in the scenario, and the steps can still override them.
 
-Available parameters are described in the table below, organized by protocol.
-
-==== Common parameters
-
-The following parameters are applicable to all protocol types.
-
-[cols="1,4" options="header"]
+[cols="1", options="header"]
 |===
-| *Parameter*
-| *Description*
+| Option
 
-| `connect`
-a| Configures the connection to the remote endpoint. +
-*Applicable Steps:* TCP, UDP, MQTT Publish, MQTT Subscribe +
-*Optional/Required:* Required +
-*Data Type:* Lambda/Configuration block +
-*Default Value:* N/A +
+a| *Connection*: Connection to the broker of the MQTT steps: `host`, `port` and `reconnect`, as in their `connect`.
 
-.Example (TCP)
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+mqttConnection:
+  host: mqtt.acme.com
+  port: 1883
+  reconnect: true
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
-connect {
-    address("remote-server.acme.com", 9000)
-    connectTimeout = Duration.ofSeconds(5)
-    noDelay = true
-}
-----
-
-.Example (UDP)
-[source,kotlin]
-----
-connect {
-    address("remote-server.acme.com", 9000)
-    connectTimeout = Duration.ofSeconds(5)
-}
-----
-
-.Example (MQTT)
-[source,kotlin]
-----
-connect {
-    host = "localhost"
+mqttConnection {
+    host = "mqtt.acme.com"
     port = 1883
+    reconnect = true
 }
 ----
+--
+======
 
-| `connect.connectTimeout`
-a| Maximum duration to establish a connection before timing out. +
-*Applicable Steps:* TCP, UDP +
-*Optional/Required:* Optional +
-*Data Type:* `java.time.Duration` +
-*Default Value:* 10 seconds +
+a| *Monitoring*: Events and meters published by all the Netty steps. +
+*Optional*, events and meters enabled by default.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
-connect {
-    connectTimeout = Duration.ofSeconds(5)
+monitoring {
+    events = true
+    meters = true
 }
 ----
-
-| `connect.readTimeout`
-a| Maximum duration to wait for a response after sending a request before timing out. +
-*Applicable Steps:* TCP, UDP +
-*Optional/Required:* Optional +
-*Data Type:* `java.time.Duration` +
-*Default Value:* 10 seconds +
-
-.Example
-[source,kotlin]
-----
-connect {
-    readTimeout = Duration.ofSeconds(5)
-}
-----
-
-| `connect.shutdownTimeout`
-a| Maximum duration to gracefully close a connection. +
-*Applicable Steps:* TCP, UDP +
-*Optional/Required:* Optional +
-*Data Type:* `java.time.Duration` +
-*Default Value:* 10 seconds +
-
-.Example
-[source,kotlin]
-----
-connect {
-    shutdownTimeout = Duration.ofSeconds(5)
-}
-----
-
-| `connect.sendBufferSize`
-a| Size of the buffer used to prepare data for transmission. When omitted, the operating system default is used. +
-*Applicable Steps:* TCP, UDP +
-*Optional/Required:* Optional +
-*Data Type:* `Int` (bytes) +
-*Default Value:* `null` (uses the operating system default) +
-
-.Example
-[source,kotlin]
-----
-connect {
-    sendBufferSize = 2048
-}
-----
-
-| `connect.receiveBufferSize`
-a| Size of the buffer used to receive incoming data. When omitted, the operating system default is used. +
-*Applicable Steps:* TCP, UDP +
-*Optional/Required:* Optional +
-*Data Type:* `Int` (bytes) +
-*Default Value:* `null` (uses the operating system default) +
-
-.Example
-[source,kotlin]
-----
-connect {
-    receiveBufferSize = 2048
-}
-----
-
-| `connect.nettyChannelOption`
-a| Adds a single Netty channel option for advanced tuning. +
-*Applicable Steps:* TCP, UDP +
-*Optional/Required:* Optional +
-*Data Type:* `ChannelOption<T>` and `T` +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
-----
-connect {
-    nettyChannelOption(ChannelOption.SO_REUSEADDR, true)
-}
-----
-
-| `connect.nettyChannelOptions`
-a| Adds multiple Netty channel options for advanced tuning. +
-*Applicable Steps:* TCP, UDP +
-*Optional/Required:* Optional +
-*Data Type:* Vararg `Pair<ChannelOption<*>, Any>` +
-*Default Value:* `emptyMap()` (uses Netty/OS defaults) +
-
-.Example
-[source,kotlin]
-----
-connect {
-    nettyChannelOptions(
-        ChannelOption.SO_KEEPALIVE to true,
-        ChannelOption.TCP_NODELAY to true,
-        ChannelOption.CONNECT_TIMEOUT_MILLIS to 5000,
-        ChannelOption.SO_REUSEADDR to true
-    )
-}
-----
-
+--
+======
 |===
 
-==== TCP-specific parameters
-
-The following parameters apply only to TCP connections.
-
-[cols="1,4" options="header"]
-|===
-| *Parameter*
-| *Description*
-
-| `connect.address`
-a| The remote host and port to connect to. +
-*Applicable Step:* TCP +
-*Optional/Required:* Required +
-*Data Type:* `String` (hostname/IP) and `Int` (port) +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
-----
-connect {
-    address("remote-server.acme.com", 9000)
-}
-----
-
-| `connect.noDelay`
-a| Disables the Nagle Algorithm for reduced latency at the cost of potential throughput reduction. When `true`, data is sent immediately. +
-*Applicable Step:* TCP +
-*Optional/Required:* Optional +
-*Data Type:* `Boolean` +
-*Default Value:* `true` +
-
-.Example
-[source,kotlin]
-----
-connect {
-    noDelay = true
-}
-----
-
-| `connect.keepConnectionAlive`
-a| Keeps the connection open across multiple steps instead of closing after each request. When `true`, the connection persists; when `false`, connections are closed after use. +
-*Applicable Step:* TCP +
-*Optional/Required:* Optional +
-*Data Type:* `Boolean` +
-*Default Value:* `true` +
-
-.Example
-[source,kotlin]
-----
-connect {
-    keepConnectionAlive = true
-}
-----
-
-| `connect.tls`
-a| Enables SSL/TLS encryption for the TCP connection. +
-*Applicable Step:* TCP +
-*Optional/Required:* Optional +
-*Data Type:* Lambda that receives a TLS configuration block +
-*Default Value:* N/A (no encryption) +
-
-.Example
-[source,kotlin]
-----
-connect {
-    tls {
-        disableCertificateVerification = true
-        protocols(SslProtocol.TLS_1_2, SslProtocol.TLS_1_3)
-        ciphers = listOf(
-            "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
-            "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
-        )
-    }
-}
-----
-
-| `connect.tls.disableCertificateVerification`
-a| Disables SSL/TLS certificate verification. +
-*Applicable Step:* TCP +
-*Optional/Required:* Optional +
-*Data Type:* `Boolean` +
-*Default Value:* `false` +
-
-.Example
-[source,kotlin]
-----
-connect {
-    tls {
-        disableCertificateVerification = true
-    }
-}
-----
-
-| `connect.tls.protocols`
-a| List of allowed SSL/TLS protocol versions. +
-*Applicable Step:* TCP +
-*Optional/Required:* Optional +
-*Data Type:* Vararg `String` +
-*Default Value:* `emptyArray<String>()` (uses Netty defaults) +
-
-.Example
-[source,kotlin]
-----
-connect {
-    tls {
-        protocols("TLSv1.2", "TLSv1.3")
-    }
-}
-----
-
-| `connect.tls.ciphers`
-a| List of supported cipher suites for SSL/TLS negotiation. Defaults to Netty/JDK defaults when not specified. +
-*Applicable Step:* TCP +
-*Optional/Required:* Optional +
-*Data Type:* Vararg `String` +
-*Default Value:* `emptyArray<String>()` (uses Netty/JDK defaults) +
-
-.Example
-[source,kotlin]
-----
-connect {
-    tls {
-        ciphers(
-            "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
-            "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
-            "TLS_AES_128_GCM_SHA256"
-        )
-    }
-}
-----
-
-| `connect.proxy`
-a| Configuration for routing connections through a proxy server (SOCKS4, SOCKS5). +
-*Applicable Step:* TCP +
-*Optional/Required:* Optional +
-*Data Type:* Configuration block +
-*Default Value:* N/A (direct connection) +
-
-.Example
-[source,kotlin]
-----
-connect {
-    proxy {
-        type = TcpProxyType.SOCKS5
-        address("my-proxy.acme.com", 9876)
-        authenticate("tunnel_user", "secure_pass")
-    }
-}
-----
-
-| `connect.proxy.type`
-a| Type of proxy protocol to use. +
-*Applicable Step:* TCP +
-*Optional/Required:* Optional +
-*Data Type:* ENUM (`TcpProxyType`: `SOCKS4`, `SOCKS5`) +
-*Default Value:* `SOCKS4` +
-
-.Example
-[source,kotlin]
-----
-proxy {
-    type = TcpProxyType.SOCKS5
-}
-----
-
-| `connect.proxy.address`
-a| The proxy server host and port. +
-*Applicable Step:* TCP +
-*Optional/Required:* Required (if proxy block present) +
-*Data Type:* `String` (hostname/IP) and `Int` (port) +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
-----
-proxy {
-    address("my-proxy.acme.com", 9876)
-}
-----
-
-| `connect.proxy.authenticate`
-a| Optional credentials for proxy authentication. +
-*Applicable Step:* TCP +
-*Optional/Required:* Optional +
-*Data Type:* `String?` (username) and `String?` (password) +
-*Default Value:* `null`, `null` +
-
-.Example
-[source,kotlin]
-----
-proxy {
-    authenticate("tunnel_user", "secure_pass")
-}
-----
-
-| `connect.pool`
-a| Configures connection pooling to reuse existing connections across multiple requests. Reduces overhead of repeated TCP handshakes. +
-*Applicable Step:* TCP +
-*Optional/Required:* Optional +
-*Data Type:* Configuration block +
-*Default Value:* N/A (individual connections per minion) +
-
-.Example
-[source,kotlin]
-----
-connect {
-    pool {
-        size = 50
-        checkHealthBeforeUse = true
-    }
-}
-----
-
-| `connect.pool.size`
-a| Maximum number of concurrent connections maintained in the pool. +
-*Applicable Step:* TCP +
-*Optional/Required:* Required (if pool block present) +
-*Data Type:* `Int` +
-*Default Value:* `1` +
-
-.Example
-[source,kotlin]
-----
-connect {
-    pool {
-        size = 50
-    }
-}
-----
-
-| `connect.pool.checkHealthBeforeUse`
-a| Attempts a health check on a pooled connection before reusing it. Helps detect stale connections. +
-*Applicable Step:* TCP +
-*Optional/Required:* Optional +
-*Data Type:* `Boolean` +
-*Default Value:* `false` +
-
-.Example
-[source,kotlin]
-----
-connect {
-    pool {
-        checkHealthBeforeUse = true
-    }
-}
-----
-
-| `request`
-a| Factory lambda to create the TCP payload from the step context and input. Returns a `ByteArray` to transmit. +
-*Applicable Steps:* TCP (via `tcp` and `tcpWith`) +
-*Optional/Required:* Optional +
-*Data Type:* Lambda that receives the stepContext, and input and returns `ByteArray` +
-*Default Value:* `ByteArray(0)` +
-
-.Example
-[source,kotlin]
-----
-request { context, input ->
-    "Hello, server!".toByteArray(StandardCharsets.UTF_8)
-}
-----
-
-|===
-
-==== UDP-specific parameters
-
-The following parameters apply only to UDP connections.
-
-[cols="1,4" options="header"]
-|===
-| *Parameter*
-| *Description*
-
-| `connect.address`
-a| The remote host and port to send datagrams to. +
-*Applicable Step:* UDP +
-*Optional/Required:* Required +
-*Data Type:* `String` (hostname/IP) and `Int` (port) +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
-----
-connect {
-    address("remote-server.acme.com", 5000)
-}
-----
-
-| `request`
-a| Factory lambda to create the UDP datagram payload from the step context and input. +
-*Applicable Step:* UDP +
-*Optional/Required:* Optional +
-*Data Type:* Lambda that receives the stepContext and input and returns `ByteArray` +
-*Default Value:* `ByteArray(0)` +
-
-.Example
-[source,kotlin]
-----
-request { context, input ->
-    "UDP datagram content".toByteArray(StandardCharsets.UTF_8)
-}
-----
-
-| `iterations`
-a| Number of UDP datagrams to send from each minion. +
-*Applicable Step:* UDP +
-*Optional/Required:* Optional +
-*Data Type:* `Long` +
-*Default Value:* `1` +
-
-.Example
-[source,kotlin]
-----
-iterations = 10
-----
-
-|===
-
-==== MQTT-specific parameters
-
-The following parameters apply only to MQTT connections.
-
-[cols="1,4" options="header"]
-|===
-| *Parameter*
-| *Description*
-
-| `connect.host`
-a| The hostname or IP address of the MQTT broker. +
-*Applicable Steps:* MQTT Publish, MQTT Subscribe +
-*Optional/Required:* Optional +
-*Data Type:* `String` +
-*Default Value:* `"localhost"` +
-
-.Example
-[source,kotlin]
-----
-connect {
-    host = "mqtt-broker.acme.com"
-}
-----
-
-| `connect.port`
-a| The port number of the MQTT broker. Standard MQTT port is 1883; MQTT over TLS uses 8883. +
-*Applicable Steps:* MQTT Publish, MQTT Subscribe +
-*Optional/Required:* Optional +
-*Data Type:* `Int` +
-*Default Value:* `1883` +
-
-.Example
-[source,kotlin]
-----
-connect {
-    port = 1883
-}
-----
-
-| `connect.reconnect`
-a| Controls whether the MQTT client should try to reconnect when the connection is closed. +
-*Applicable Steps:* MQTT Publish, MQTT Subscribe +
-*Optional/Required:* Optional +
-*Data Type:* `Boolean` +
-*Default Value:* `true` +
-
-.Example
-[source,kotlin]
-----
-connect {
-    reconnect = false
-}
-----
-
-| `protocol`
-a| MQTT protocol version to use. Specifies compatibility level with the broker. +
-*Applicable Steps:* MQTT Publish, MQTT Subscribe +
-*Optional/Required:* Optional +
-*Data Type:* MqttVersion enum: `MqttVersion`: `MQTT_3_1`, `MQTT_3_1_1`, `MQTT_5` +
-*Default Value:* `MqttVersion.MQTT_3_1_1` +
-
-.Example
-[source,kotlin]
-----
-protocol(MqttVersion.MQTT_3_1_1)
-----
-
-| `clientName`
-a| Unique identifier for the MQTT client on the broker. Used for connection authentication and session tracking. +
-*Applicable Steps:* MQTT Publish, MQTT Subscribe +
-*Optional/Required:* Required +
-*Data Type:* `String` +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
-----
-clientName("test-mqtt-client-1")
-----
-
-| `auth`
-a| Configures username and password authentication for the MQTT client. +
-*Applicable Steps:* MQTT Publish, MQTT Subscribe +
-*Optional/Required:* Optional +
-*Data Type:* Configuration block +
-*Default Value:* `username = ""`, `password = ""` +
-
-.Example
-[source,kotlin]
-----
-auth {
-    username = "mqtt-user"
-    password = "mqtt-password"
-}
-----
-
-| `auth.username`
-a| Username used to authenticate against the MQTT broker. +
-*Applicable Steps:* MQTT Publish, MQTT Subscribe +
-*Optional/Required:* Optional +
-*Data Type:* `String` +
-*Default Value:* `""` +
-
-.Example
-[source,kotlin]
-----
-auth {
-    username = "mqtt-user"
-}
-----
-
-| `auth.password`
-a| Password used to authenticate against the MQTT broker. +
-*Applicable Steps:* MQTT Publish, MQTT Subscribe +
-*Optional/Required:* Optional +
-*Data Type:* `String` +
-*Default Value:* `""` +
-
-.Example
-[source,kotlin]
-----
-auth {
-    password = "mqtt-password"
-}
-----
-
-| `records`
-a| Factory lambda to create a list of `MqttPublishRecord` objects from the step context and input. +
-*Applicable Step:* MQTT Publish +
-*Optional/Required:* Optional +
-*Data Type:* Lambda that receives the stepContext and input and returns `List<MqttPublishRecord>` +
-*Default Value:* `emptyList()` +
-
-.Example
-[source,kotlin]
-----
-records { stepContext, input ->
-    listOf(
-        MqttPublishRecord(
-            value = "sensor reading: 23.5C",
-            topicName = "devices/sensors/temperature",
-            qoS = MqttQoS.EXACTLY_ONCE,
-            retainedMessage = true
-        )
-    )
-}
-----
-
-| `records.value`
-a| Payload value of the `MqttPublishRecord` to send. +
-*Applicable Step:* MQTT Publish +
-*Optional/Required:* Required +
-*Data Type:* `String` +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
-----
-records { stepContext, input ->
-    listOf(MqttPublishRecord(value = "sensor reading: 23.5C", topicName = "devices/sensors/temperature"))
-}
-----
-
-| `records.topicName`
-a| The MQTT topic to publish messages to. Can contain MQTT topic wildcards at the application level. +
-*Applicable Step:* MQTT Publish +
-*Optional/Required:* Required +
-*Data Type:* `String` +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
-----
-records { stepContext, input ->
-    listOf(MqttPublishRecord(value = "payload", topicName = "devices/sensors/temperature"))
-}
-----
-
-| `records.qoS`
-a| Quality of Service level to apply to each published MQTT record: +
-- `AT_MOST_ONCE` (0): Best effort, message may not arrive. +
-- `AT_LEAST_ONCE` (1): Guaranteed delivery, may receive duplicates. +
-- `EXACTLY_ONCE` (2): Guaranteed exact-once delivery. +
-*Applicable Step:* MQTT Publish +
-*Optional/Required:* Optional +
-*Data Type:* MqttQoS (enum) one of `MqttQoS`: `AT_MOST_ONCE`, `AT_LEAST_ONCE`, `EXACTLY_ONCE` +
-*Default Value:* `AT_LEAST_ONCE` +
-
-.Example
-[source,kotlin]
-----
-records { stepContext, input ->
-    listOf(MqttPublishRecord(value = "payload", topicName = "devices/sensors/temperature", qoS = MqttQoS.EXACTLY_ONCE))
-}
-----
-
-| `records.properties`
-a| MQTT properties to attach to the published record. +
-*Applicable Step:* MQTT Publish +
-*Optional/Required:* Optional +
-*Data Type:* `io.netty.handler.codec.mqtt.MqttProperties?` +
-*Default Value:* `null` +
-
-.Example
-[source,kotlin]
-----
-records { stepContext, input ->
-    listOf(
-        MqttPublishRecord(
-            value = "payload",
-            topicName = "devices/sensors/temperature",
-            properties = MqttProperties()
-        )
-    )
-}
-----
-
-| `records.retainedMessage`
-a| If `true`, the MQTT broker retains the last message on the topic for future subscribers. +
-*Applicable Step:* MQTT Publish +
-*Optional/Required:* Optional +
-*Data Type:* `Boolean` +
-*Default Value:* `true` +
-
-.Example
-[source,kotlin]
-----
-records { stepContext, input ->
-    listOf(MqttPublishRecord(value = "payload", topicName = "devices/sensors/temperature", retainedMessage = true))
-}
-----
-
-| `topicFilter`
-a| MQTT topic filter pattern for subscription. Supports wildcards: `+` (single level) and `#` (multi level). +
-*Applicable Step:* MQTT Subscribe +
-*Optional/Required:* Required +
-*Data Type:* `String` +
-*Default Value:* N/A +
-
-.Example
-[source,kotlin]
-----
-topicFilter("devices/sensors/+/temperature")
-----
-
-| `qoS`
-a| Quality of Service level for the MQTT subscription: +
-- `AT_MOST_ONCE` (0): Best effort, message may not arrive. +
-- `AT_LEAST_ONCE` (1): Guaranteed delivery, may receive duplicates. +
-- `EXACTLY_ONCE` (2): Guaranteed exact-once delivery. +
-*Applicable Steps:* MQTT Subscribe +
-*Optional/Required:* Optional +
-*Data Type:* MqttQoS ENUM (`MqttQoS`: `AT_MOST_ONCE`, `AT_LEAST_ONCE`, `EXACTLY_ONCE`) +
-*Default Value:* `AT_LEAST_ONCE` +
-
-.Example
-[source,kotlin]
-----
-qoS(MqttQoS.EXACTLY_ONCE)
-----
-
-| `concurrency`
-a| Number of concurrent subscriber threads/tasks for this step. +
-*Applicable Step:* MQTT Subscribe +
-*Optional/Required:* Optional +
-*Data Type:* `Int` +
-*Default Value:* `2` +
-
-.Example
-[source,kotlin]
-----
-concurrency(4)
-----
-
-|===
-
-=== Shared defaults for Netty steps
-You can define defaults once in the scenario section or just after, and let all following Netty steps inherit them.
-
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+scenario:
+  name: my-scenario
+  defaults:
+    netty:
+      mqttConnection: { host: mqtt.acme.com, port: 1883, reconnect: true } # <1>
+      monitoring: { events: true, meters: true } # <2>
+----
+<1> Connection to the broker, with the same properties as `connect` of the steps.
+<2> Monitoring of all the Netty steps.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 scenario {
-  netty().defaults { <1>
-    tcpConnection {
-      address("remote-server.acme.com", 9000)
+  netty().defaults {
+    mqttConnection { <1>
+      host = "mqtt.acme.com"
+      port = 1883
     }
-    httpConnection {
-      url("https://api.example.com")
-    }
-    udpConnection {
-      address("remote-server.acme.com", 5000)
-    }
-    mqttConnection {
-      host("mqtt.acme.com")
-      port(1883)
-    }
-    monitoring {
+    monitoring { <2>
       events = true
       meters = true
     }
   }
 }
 ----
-<1> Defaults are applied to subsequent Netty steps in the same scenario. Individual steps can still override values.
+<1> Connection to the broker of the following MQTT steps.
+<2> Monitoring of all the Netty steps.
+--
+======
