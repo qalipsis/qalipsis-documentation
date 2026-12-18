@@ -6,6 +6,6 @@ asciidoc:
   attributes:
     source-language: asciidoc@
     table-caption: false
-    revnumber: latest
+    revnumber: 0.18
 nav:
 - modules/ROOT/nav.adoc
