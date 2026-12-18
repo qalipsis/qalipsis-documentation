@@ -1,11 +1,16 @@
 = SQL plugin [.badge.oss]## ##[.badge.commercial]## ##[.badge.cloud]## ##
+:page-toclevels: 3
 
 == Overview
 
-The SQL plugin connects QALIPSIS to relational databases through R2DBC. It is designed to insert test data, execute parameterized read queries, and continuously poll tables or views for new rows during a scenario.
+The SQL plugin connects QALIPSIS to relational databases through https://r2dbc.io/[R2DBC]. Use it to insert test data, to execute parameterized read queries, and to continuously poll tables or views for new rows during a scenario.
 
-Technology addressed::
-SQL databases via R2DBC: PostgreSQL, MariaDB, MySQL, Microsoft SQL Server, Oracle Database.
+Technologies addressed::
+* https://www.postgresql.org/[PostgreSQL]
+* https://mariadb.org/[MariaDB]
+* https://www.mysql.com/[MySQL]
+* https://www.microsoft.com/sql-server[Microsoft SQL Server]
+* https://www.oracle.com/database/[Oracle Database]
 
 Dependency::
 `io.qalipsis.plugin:qalipsis-plugin-sql`
@@ -13,22 +18,589 @@ Dependency::
 Namespace in scenario::
 `sql()`
 
+Steps in YAML and JSON::
+`sql.poll`, `sql.save`, `sql.search`, defaults `sql`.
+
 Client library::
-R2DBC SPI with `r2dbc-pool` and vendor drivers for PostgreSQL, MariaDB, MySQL, Microsoft SQL Server, and Oracle Database.
+R2DBC SPI with `r2dbc-pool` and the vendor drivers for PostgreSQL, MariaDB, MySQL, Microsoft SQL Server and Oracle Database.
+
+Each step below is described with its configuration, its output and its examples, in YAML or JSON and in Kotlin side by side. In a xref:develop-scenarios/declarative-scenarios.adoc[declarative scenario], the options are written as properties, whose values can be xref:develop-scenarios/declarative-scenarios.adoc#_expressions[expressions]. Select your format once in any example, and it applies to all of them.
+
+The defaults of the plugin are written once in the scenario and apply to the following steps, which can still override them. They are described in the <<_sql_defaults,SQL defaults>>.
 
 == Supported steps
 
-=== Poll step
-The `poll` step periodically executes an ordered query and forwards the rows that match it.
+=== SQL steps
+
+The SQL steps read from and write to a relational database: `poll` periodically fetches the new rows of a query, `save` inserts rows into a table, and `search` executes a query for each input.
+
+The plugin does not expose transactions, isolation levels or commit and rollback controls. Each execution of a step takes a connection from the pool of the step, executes its statements and releases the connection.
+
+==== Poll step
+
+The `poll` step periodically executes an ordered query and forwards the rows that it returns.
 
 Ancestor::
 Scenario
 
 Functionality::
-The `poll` step is created from the scenario namespace. On each execution, it runs the configured `SELECT`, emits the returned rows, remembers the value of the first `ORDER BY` column from the last row of the batch, and reuses that value on the next poll to continue from the latest seen record.
+* The `poll` step is created once in the scenario and is executed by a single minion. On each execution, it runs the configured `SELECT`, provides the returned rows, remembers the value of the first `ORDER BY` column in the last row, and uses that value in the next poll to continue from the latest seen record.
+* The tie-breaker is the first column of the `ORDER BY` clause of the query: there is no separate tie-breaker option. The plugin parses the query with https://calcite.apache.org/[Apache Calcite]. After the first poll that returns rows, it adds a condition on the tie-breaker column to the `WHERE` clause: `>= ?` for an ascending order, `<= ?` for a descending order. The latest value of the tie-breaker is bound as an extra parameter after yours.
+* Because the condition includes the latest value, the records sharing the latest value of the tie-breaker are provided again by the next poll: the records are delivered at least once.
+* The rows are provided to the minions according to the <<_sql_poll_configuration,distribution>>: by default, each row goes to a single minion.
 
-Example::
+[[_sql_poll_configuration]]
+===== Configuration
+
+The options of the connection are set in `connection`: the <<_sql_defaults,SQL defaults>> are applied first, then the `connection` of the step overrides only the options it sets. The protocol and the port must be set in the step or in the defaults.
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Protocol*: SQL dialect of the database: `POSTGRESQL`, `MARIADB`, `MYSQL`, `MSSQL` or `ORACLE`. The dialect selects the R2DBC driver, the quoting of the identifiers and the syntax of the placeholders. +
+*Required*, in the step or in the <<_sql_defaults,defaults>>.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+protocol: POSTGRESQL
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+protocol(Protocol.POSTGRESQL)
+----
+--
+======
+
+a| *Host*: Host name of the database server. +
+*Optional*, defaults to `localhost`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  host: db.acme.com
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    host = "db.acme.com"
+}
+----
+--
+======
+
+a| *Port*: Port of the database server. +
+*Required*, in the step or in the <<_sql_defaults,defaults>>.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  port: 5432
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    port = 5432
+}
+----
+--
+======
+
+a| *Database*: Name of the database, passed to the R2DBC connection factory. +
+*Optional*, no database by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  database: qalipsis
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    database = "qalipsis"
+}
+----
+--
+======
+
+a| *Username*: Name of the user to authenticate to the database. +
+*Optional*, no user by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  username: qalipsis
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    username = "qalipsis"
+}
+----
+--
+======
+
+a| *Password*: Password of the user. +
+*Optional*, no password by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  password: "{{ secret('db.password') }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    password = "secret"
+}
+----
+--
+======
+
+a| *Maximal size of the pool*: Maximal number of connections in the R2DBC pool of the step. +
+*Optional*, defaults to 1.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  maxSize: 10
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    maxSize = 10
+}
+----
+--
+======
+
+a| *Maximal idle time*: Maximal duration a connection of the pool stays idle before being closed. +
+*Optional*, defaults to 1 minute.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  maxIdleTime: 5m
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    maxIdleTime = Duration.ofMinutes(5)
+}
+----
+--
+======
+
+a| *Connection timeout*: Maximal duration to open a new connection to the database. +
+*Optional*, defaults to 5 seconds.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  maxCreateConnectionTime: 10s
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    maxCreateConnectionTime = Duration.ofSeconds(10)
+}
+----
+--
+======
+
+a| *Application name*: Name of the application reported to the database, for example in `pg_stat_activity`. Only PostgreSQL uses it. +
+*Optional*, defaults to `sql`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  applicationName: my-load-campaign
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    applicationName = "my-load-campaign"
+}
+----
+--
+======
+
+a| *TLS*: Encrypts the connections with TLS (R2DBC option `ssl`). The driver verifies the certificate of the server against the trust store of the JVM, which accepts the certificates of public authorities such as Let's Encrypt. PostgreSQL also verifies that the certificate matches the host (`sslMode=verify-full`). To change how the certificate is verified, set the options of the driver in the driver options below, for example `sslMode` and `sslRootCert` for PostgreSQL. +
+*Optional*, defaults to `false`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  host: db.acme.com
+  ssl: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    host = "db.acme.com"
+    ssl = true
+}
+----
+--
+======
+
+a| *Driver options*: Additional options of the R2DBC driver of the dialect, by name, passed as they are to the connection factory. They take precedence over the other options of the connection. See the documentation of the driver for the available options, for example https://github.com/pgjdbc/r2dbc-postgresql#connection-factory-discovery[r2dbc-postgresql]. +
+*Optional*, no option by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connection:
+  ssl: true
+  # Encrypts the connection, but trusts the certificate signed by the authority in the file.
+  options:
+    sslMode: verify-ca
+    sslRootCert: /etc/ssl/my-authority.pem
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connection {
+    ssl = true
+    // Encrypts the connection, but trusts the certificate signed by the authority in the file.
+    options = mapOf("sslMode" to "verify-ca", "sslRootCert" to "/etc/ssl/my-authority.pem")
+}
+----
+--
+======
+
+a| *Query*: Ordered `SELECT` statement to execute. The first column of the `ORDER BY` clause is the tie-breaker. Write all the placeholders as `?`: the plugin converts them for PostgreSQL (`$1`, `$2`, ...), Microsoft SQL Server (`@P1`, `@P2`, ...) and Oracle (`:1`, `:2`, ...). When the query uses reserved words as identifiers, escape them with the quoting of the database: generally double quotes for PostgreSQL and Oracle, back-ticks for MySQL and MariaDB. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+query: >-
+  select id, device, eventname
+  from events
+  where device <> ?
+  order by id
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+query(
+    """
+    select id, device, eventname
+    from events
+    where device <> ?
+    order by id
+    """.trimIndent()
+)
+----
+--
+======
+
+a| *Parameters*: Values bound to the placeholders of the query, in their order. Do not add the parameter of the tie-breaker: the plugin adds it. In YAML and JSON, an empty value is a SQL `NULL`. +
+*Optional*, no parameter by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+parameters: [ "Truck #1" ]
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+parameters("Truck #1")
+----
+--
+======
+
+a| *Poll delay*: Delay between the end of a poll and the start of the next one. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+pollDelay: 1s
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+pollDelay(Duration.ofSeconds(1))
+----
+--
+======
+
+a| *Flatten*: Provides the rows one by one to the next step, instead of one batch for each poll. +
+*Optional*, batches by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+flatten: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+sql().poll {
+    // ...
+}.flatten()
+----
+--
+======
+
+a| *Distribution*: How the polled records are provided to the minions: `UNICAST` gives each record to a single minion, `BROADCAST` gives each record to all the minions, `LOOP` gives all the records to all the minions again and again. `bufferSize` is the number of records kept for the minions that come later, and `idleTimeout` the maximal idle time of a minion before its subscription is cancelled. See xref:plugins/plugins.adoc#singletonconfiguration-parameters[Singleton configuration parameters]. +
+*Optional*, defaults to `UNICAST`, with no limit of buffer nor idle time.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+singleton:
+  type: BROADCAST
+  bufferSize: 123
+  idleTimeout: 20s
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+broadcast(123, Duration.ofSeconds(20))
+----
+or `unicast(bufferSize, idleTimeout)`, or `loop(idleTimeout)`.
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+Without `flatten`, the step provides one batch for each poll that returns rows, with:
+
+* `records`: the polled rows, each with its position `ordinal` and its `value`.
+* `meters`: the meters of the poll, with the number of rows `recordsCount`.
+
+With `flatten`, the step provides each row apart, with its `ordinal` and its `value`.
+
+The `value` of a row is a map of the values by column name, the names being in lower case. The timestamps with a time zone are converted to local timestamps, so that all the drivers provide the same types.
+
+In Kotlin, the batch is a `SqlPollResults<Map<String, Any?>>` and a row is a `DatasourceRecord<Map<String, Any?>>`.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - sql.poll:
+      name: poll-new-events
+      protocol: POSTGRESQL # <1>
+      connection: # <2>
+        port: 5432
+        database: qalipsis
+        username: qalipsis
+        password: qalipsis
+      query: >- # <3>
+        select id, device, eventname
+        from events
+        where device <> ?
+        order by id
+      parameters: [ "Truck #1" ] # <4>
+      pollDelay: 1s # <5>
+      flatten: true # <6>
+  - verify: input.value.device != '' # <7>
+----
+<1> Selects the SQL dialect used to create the connection pool and to convert the placeholders.
+<2> Configures the connection to the database.
+<3> Declares the ordered `SELECT` statement. The first `ORDER BY` column (`id`) is the tie-breaker.
+<4> Binds the parameter of the query, in the order of the `?` placeholders.
+<5> Waits one second between two polls.
+<6> Provides each row apart, instead of a batch with `records` and `meters`.
+<7> Reads the columns of the row from `input.value`.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 sql().poll {
@@ -51,37 +623,234 @@ sql().poll {
     parameters("Truck #1") <4>
     pollDelay(Duration.ofSeconds(1)) <5>
 }.flatten() <6>
+.verify { record -> <7>
+    assertThat(record.value["device"]).isNotNull()
+}
 ----
-<1> Select the SQL dialect used to create the connection pool and rewrite placeholders if needed.
-<2> Configure the connection details for the target database.
-<3> Declare the ordered `SELECT` statement. The first `ORDER BY` column (`id`) is used automatically as the poll tie-breaker.
-<4> Bind the query parameter in the same order as the `?` placeholder.
-<5> Wait one second between two polling executions.
-<6> Emits each row individually as `DatasourceRecord<Map<String, Any?>>` instead of forwarding a full `SqlPollResults` batch.
+<1> Select the SQL dialect used to create the connection pool and to convert the placeholders.
+<2> Configure the connection to the database.
+<3> Declare the ordered `SELECT` statement. The first `ORDER BY` column (`id`) is the tie-breaker.
+<4> Bind the parameter of the query, in the order of the `?` placeholders.
+<5> Wait one second between two polls.
+<6> Provide each row apart as a `DatasourceRecord<Map<String, Any?>>`, instead of a `SqlPollResults` batch.
+<7> Read the columns of the row from `value`.
+--
+======
 
-The poll step derives its tie-breaker automatically from the first column in the ORDER BY clause of query.
+Tips::
+* Use the `poll` step with a join operator to verify the values that your tested system saved in the database.
+* Do not add a condition on the tie-breaker yourself: the plugin adds it after the first poll that returns rows.
 
-The plugin parses the SQL statement using Apache Calcite. After the first successful poll, it appends a condition on the tie-breaker column and adds the latest tie-breaker value as an extra prepared-statement parameter.
-
-Use placeholders with ? for the parameters you configure explicitly through parameters(…​). The generated tie-breaker parameter is appended by the plugin and must not be added manually.
-
-When the query uses reserved identifiers, escape them using the quoting style expected by the target database. Refer to your database vendor documentation for details.
-
-//-
 Reference Documentation::
-Refer to your database vendor documentation for the exact SQL dialect and data types.
+Refer to the documentation of your database for the exact SQL dialect and the data types.
 
-=== Save step
-The `save` step inserts one or more rows into a SQL table.
+==== Save step
+
+The `save` step inserts rows into a table of the database.
 
 Ancestor::
 Step
 
 Functionality::
-The `save` step builds an `INSERT INTO ... VALUES ...` statement from the table name and column list, then executes it for each `SqlSaveRecord` produced from the current input and step context.
+* For each input, the `save` step builds a prepared `INSERT INTO <table> (<columns>) VALUES (?, ...)` statement from the table and the columns, and executes it for each row, one by one, with the same connection. The rows are not grouped into a single multi-row statement.
+* The names of the table and of the columns are quoted with the quoting of the dialect, so they are case-sensitive. With Oracle, they are converted to upper case.
+* The values of a row are matched to the columns by position. A row that fails does not prevent the other ones from being inserted: its error is added to the errors of the step.
 
-Example::
+===== Configuration
+
+The step has the same <<_sql_poll_configuration,protocol and connection options>> as the `poll` step. The <<_sql_defaults,SQL defaults>> are applied first, then the step overrides only the options it sets.
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Protocol and connection*: SQL dialect and connection of the database, with the same options as the <<_sql_poll_configuration,poll step>>. +
+*Required*, in the step or in the <<_sql_defaults,defaults>>, for the protocol and the port.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+protocol: POSTGRESQL
+connection:
+  host: db.acme.com
+  port: 5432
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+protocol(Protocol.POSTGRESQL)
+connection {
+    host = "db.acme.com"
+    port = 5432
+}
+----
+--
+======
+
+a| *Table*: Name of the table where the rows are inserted, computed for each input. In YAML and JSON, it is a template using the variables `input` and `context`. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+table: buildingentries
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+tableName { context, input -> "buildingentries" }
+----
+--
+======
+
+a| *Columns*: Ordered list of the columns where the values are inserted, computed for each input. In YAML and JSON, it is a template using the variables `input` and `context`. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+columns: [ timestamp, action, username, enabled ]
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+columns { context, input -> listOf("timestamp", "action", "username", "enabled") }
+----
+--
+======
+
+a| *Rows*: Rows to insert for each input. The values of a row are in the order of the columns. +
+In YAML and JSON, write either a literal list in `records`, each row having its `values`, or a single `record` created for each item of the list returned by the expression `forEach`; the variable of the item is named with `as`, and defaults to `item`. The values are templates using the variables `input` and `context`, and an empty value is a SQL `NULL`. +
+In Kotlin, return a list of `SqlSaveRecord`, whose values cannot be `null`. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+records:
+  - values: [ "{{ input.timestamp }}", "{{ input.action }}", "{{ input.username }}", "{{ input.enabled }}" ]
+----
+or:
+[source,yaml]
+----
+forEach: input.entries
+as: entry
+record:
+  values: [ "{{ toInstant(entry.timestamp) }}", IN, "{{ entry.username }}", "{{ entry.enabled }}" ]
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+values { context, input ->
+    listOf(SqlSaveRecord(input.timestamp, input.action, input.username, input.enabled))
+}
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+The step provides, for each input:
+
+* `input`: the input of the step.
+* `resultIds`: the identifiers generated by the database for the inserted rows, as far as the driver returns them as numbers.
+* `sqlSaveStepMeters`: the meters of the save, with the number of rows to insert `totalDocuments`, the number of inserted rows `successSavedDocuments` and the duration of the insertions `timeToResponse`.
+
+In Kotlin, the output is a `SqlSaveResult`.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - sql.save:
+      name: save-entry
+      protocol: POSTGRESQL # <1>
+      connection: # <2>
+        port: 5432
+        database: qalipsis
+        username: qalipsis
+        password: qalipsis
+      table: buildingentries # <3>
+      columns: [ timestamp, action, username, enabled ] # <4>
+      forEach: input.entries # <5>
+      as: entry
+      record:
+        values: [ "{{ toInstant(entry.timestamp) }}", "{{ input.action }}", "{{ entry.username }}", "{{ entry.enabled }}" ]
+  - verify: input.sqlSaveStepMeters.successSavedDocuments == input.input.entries.size() # <6>
+----
+<1> Selects the SQL dialect.
+<2> Configures the connection to the database.
+<3> Names the table to insert into.
+<4> Declares the ordered list of the columns.
+<5> Inserts a row for each item of `input.entries`, its values being in the order of `columns`.
+<6> Reads the meters of the save, the input of the step being under `input.input`.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 .sql() <1>
@@ -94,9 +863,9 @@ Example::
         username = "qalipsis"
         password = "qalipsis"
     }
-    tableName { stepContext, input -> "buildingentries" } <4>
-    columns { stepContext, input -> listOf("timestamp", "action", "username", "enabled") } <5>
-    values { stepContext, input -> <6>
+    tableName { context, input -> "buildingentries" } <4>
+    columns { context, input -> listOf("timestamp", "action", "username", "enabled") } <5>
+    values { context, input -> <6>
         listOf(
             SqlSaveRecord(
                 input.timestamp,
@@ -109,34 +878,198 @@ Example::
 }
 ----
 <1> Enter the SQL plugin namespace from the previous step.
-<2> Select the target SQL dialect.
-<3> Configure the connection pool for the save step.
-<4> Resolve the table to insert into.
-<5> Declare the ordered list of destination columns.
-<6> Build the rows to insert. The order of values in `SqlSaveRecord` must match the order of `columns` exactly.
+<2> Select the SQL dialect.
+<3> Configure the connection to the database.
+<4> Name the table to insert into.
+<5> Declare the ordered list of the columns.
+<6> Build the rows to insert. The order of the values in `SqlSaveRecord` must match the order of `columns`.
+--
+======
 
-The save step builds an `INSERT INTO ... VALUES ...` prepared statement from `tableName`, `columns`, and `values`.
+Tips::
+* Use the `save` step after a `collect` step to reduce the number of executions and the load that your scenario generates on the database.
 
-Each `SqlSaveRecord` represents one row. The plugin sends rows by batches to optimize the performances, and the order of values in `SqlSaveRecord` must exactly match the order of `columns`.
-
-
-The save output is `SqlSaveResult<I>`, which exposes the original input via `result.input`, the generated identifiers supported by the driver via `result.resultIds`, and execution metrics via `result.sqlSaveStepMeters`.
-
-//-
 Reference Documentation::
-Refer to the documentation of your target SQL database for table definitions, constraints, and generated key behavior.
+Refer to the documentation of your database for the table definitions, the constraints and the generated keys.
 
-=== Search step
-The `search` step executes a parameterized query and forwards the matching rows together with the original input.
+==== Search step
+
+The `search` step executes a parameterized query for each input and forwards the matching rows together with the input.
 
 Ancestor::
 Step
 
 Functionality::
-The `search` step computes the query and parameters from the current input and step context, executes the statement, and returns the rows as `SqlSearchBatchResults<I, Map<String, Any?>>`.
+For each input, the `search` step computes the query and its parameters from the input and the step context, executes the query and provides all the returned rows at once.
 
-Example::
+===== Configuration
+
+The step has the same <<_sql_poll_configuration,protocol and connection options>> as the `poll` step. The <<_sql_defaults,SQL defaults>> are applied first, then the step overrides only the options it sets.
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Protocol and connection*: SQL dialect and connection of the database, with the same options as the <<_sql_poll_configuration,poll step>>. +
+*Required*, in the step or in the <<_sql_defaults,defaults>>, for the protocol and the port.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+protocol: POSTGRESQL
+connection:
+  host: db.acme.com
+  port: 5432
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+protocol(Protocol.POSTGRESQL)
+connection {
+    host = "db.acme.com"
+    port = 5432
+}
+----
+--
+======
+
+a| *Query*: SQL statement to execute, computed for each input. Write all the placeholders as `?`: the plugin converts them to the syntax of the dialect. In YAML and JSON, it is a template using the variables `input` and `context`. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+query: >-
+  select id, username, enabled
+  from buildingentries
+  where action = ? and enabled = ?
+  order by id
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+query { context, input ->
+    """
+    select id, username, enabled
+    from buildingentries
+    where action = ? and enabled = ?
+    order by id
+    """.trimIndent()
+}
+----
+--
+======
+
+a| *Parameters*: Values bound to the placeholders of the query, in their order, computed for each input. In YAML and JSON, it is a template using the variables `input` and `context`, which returns a list. +
+*Optional* in YAML and JSON, no parameter by default. *Required* in Kotlin: return `emptyList()` when the query has no placeholder.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+parameters: [ "{{ input.action }}", false ]
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+parameters { context, input -> listOf(input.action, false) }
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+The step provides, for each input:
+
+* `input`: the input of the step.
+* `records`: the returned rows, each with its position `ordinal` and its `value`, a map of the values by column name, the names being in lower case.
+* `meters`: the meters of the search, with the number of returned rows `recordsCounter` and the duration of the query `timeToResponse`.
+
+In Kotlin, the output is a `SqlSearchBatchResults<I, Map<String, Any?>>`, and a row is a `SqlSearchRecord<Map<String, Any?>>`: for example, read `record.value["username"]`.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - sql.search:
+      name: search-entries
+      protocol: POSTGRESQL # <1>
+      connection: # <2>
+        port: 5432
+        database: qalipsis
+        username: qalipsis
+        password: qalipsis
+      query: >- # <3>
+        select id, username, enabled
+        from buildingentries
+        where action = ? and enabled = ?
+        order by id
+      parameters: [ "{{ input.action }}", "{{ input.enabled }}" ] # <4>
+  - verify: input.records.size() > 0 && input.records[0].value.username != '' # <5>
+----
+<1> Selects the SQL dialect.
+<2> Configures the connection to the database.
+<3> Declares the SQL query, which can be a template using the input and the step context.
+<4> Provides the values of the parameters, in the order of the `?` placeholders.
+<5> Reads the returned rows from `input.records`.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 .sql() <1>
@@ -149,7 +1082,7 @@ Example::
         username = "qalipsis"
         password = "qalipsis"
     }
-    query { stepContext, input -> <4>
+    query { context, input -> <4>
         """
         select id, username, enabled
         from buildingentries
@@ -157,444 +1090,188 @@ Example::
         order by id
         """.trimIndent()
     }
-    parameters { stepContext, input -> <5>
+    parameters { context, input -> <5>
         listOf(input.action, input.enabled)
     }
 }
+.verify { result -> <6>
+    assertThat(result.records).isNotEmpty()
+    assertThat(result.records[0].value["username"]).isNotNull()
+}
 ----
 <1> Enter the SQL plugin namespace from the previous step.
-<2> Select the target SQL dialect.
-<3> Configure the connection pool for the search step.
-<4> Build the SQL query dynamically from the current input and step context.
-<5> Provide the parameter values in the same order as the `?` placeholders in the query.
+<2> Select the SQL dialect.
+<3> Configure the connection to the database.
+<4> Build the SQL query from the input and the step context.
+<5> Provide the values of the parameters, in the order of the `?` placeholders.
+<6> Read the returned rows from `records`.
+--
+======
 
-Tip::
-The returned rows are available as `result.records`. Each `SqlSearchRecord.value` is a `Map<String, Any?>` keyed by lower-cased column names, for example `record.value["username"]`.
+Tips::
+* Use the `search` step after a `collect` step to reduce the number of queries and the load that your scenario generates on the database.
 
 Reference Documentation::
-Refer to your database documentation for the supported SQL syntax, indexes, and query tuning recommendations.
+Refer to the documentation of your database for the supported SQL syntax, the indexes and the tuning of the queries.
 
-=== Transaction support
-The current SQL plugin DSL does not expose explicit transaction settings, isolation levels, or commit / rollback controls. Each step acquires a connection from the pool, executes its operation, and closes the connection.
+[[_sql_defaults]]
+==== SQL defaults
 
-== Configuration
+The defaults apply to the steps `poll`, `save` and `search`. The defaults are applied first to each step, then the step overrides them: the `protocol` when it sets one, the `connection` and the `monitoring` option by option.
 
-=== DSL parameters
+In Kotlin, call `defaults` before the steps that use them. You can also call `defaults` on a step, after `sql()`, to change the defaults of the following steps. In YAML and JSON, the defaults are written in `scenario.defaults`, under `sql`.
 
-Available properties are described in the table below.
-
-[cols="1,4" options="header"]
+[cols="1", options="header"]
 |===
-| *Property*
-| *Description*
+| Option
 
-| `connection`
-a| Configures the database connection pool for the step. The same block is available inside `defaults {}`.
-+
-*Applicable Steps:* Poll, Search, Save +
-*Optional/Required:* Required unless inherited from `defaults` +
-*Data Type:* Lambda with receiver `SqlConnection` +
-*Default Value:* `SqlConnection(host = "localhost", port = -1, database = null, username = null, password = null, maxSize = 1, maxIdleTime = Duration.ofMinutes(1), maxCreateConnectionTime = Duration.ofMillis(5000), applicationName = "sql", ssl = false, options = emptyMap())` +
-+
-.Example
-[source,kotlin]
-----
-connection {
-    host = "localhost"
-    port = 5432
-    database = "qalipsis"
-    username = "qalipsis"
-    password = "qalipsis"
-}
-----
+a| *Protocol*: SQL dialect of the database, as in the steps. +
+*Optional*.
 
-| `connection.host`
-a| Host name of the database server.
+[tabs]
+======
+YAML / JSON::
 +
-*Applicable Steps:* Poll, Search, Save +
-*Optional/Required:* Optional +
-*Data Type:* `String` +
-*Default Value:* `"localhost"` +
-+
-.Example
-[source,kotlin]
+--
+[source,yaml]
 ----
-connection {
-    host = "db.internal"
-}
+protocol: POSTGRESQL
 ----
+--
 
-| `connection.port`
-a| Port of the database server.
+Kotlin::
 +
-*Applicable Steps:* Poll, Search, Save +
-*Optional/Required:* Required unless inherited from `defaults` +
-*Data Type:* `Int` +
-*Default Value:* `-1` +
-+
-.Example
-[source,kotlin]
-----
-connection {
-    port = 5432
-}
-----
-
-| `connection.database`
-a| Name of the target database or schema catalog passed to the R2DBC connection factory.
-+
-*Applicable Steps:* Poll, Search, Save +
-*Optional/Required:* Optional +
-*Data Type:* `String` +
-*Default Value:* `null` +
-+
-.Example
-[source,kotlin]
-----
-connection {
-    database = "qalipsis"
-}
-----
-
-| `connection.username`
-a| Username used to authenticate to the database.
-+
-*Applicable Steps:* Poll, Search, Save +
-*Optional/Required:* Optional +
-*Data Type:* `String` +
-*Default Value:* `null` +
-+
-.Example
-[source,kotlin]
-----
-connection {
-    username = "qalipsis"
-}
-----
-
-| `connection.password`
-a| Password used to authenticate to the database.
-+
-*Applicable Steps:* Poll, Search, Save +
-*Optional/Required:* Optional +
-*Data Type:* `String` +
-*Default Value:* `null` +
-+
-.Example
-[source,kotlin]
-----
-connection {
-    password = "secret"
-}
-----
-
-| `connection.maxSize`
-a| Maximum number of connections in the R2DBC pool.
-+
-*Applicable Steps:* Poll, Search, Save +
-*Optional/Required:* Optional +
-*Data Type:* `Int` +
-*Default Value:* `1` +
-+
-.Example
-[source,kotlin]
-----
-connection {
-    maxSize = 10
-}
-----
-
-| `connection.maxIdleTime`
-a| Maximum duration a pooled connection can stay idle before being recycled.
-+
-*Applicable Steps:* Poll, Search, Save +
-*Optional/Required:* Optional +
-*Data Type:* `Duration` +
-*Default Value:* `Duration.ofMinutes(1)` +
-+
-.Example
-[source,kotlin]
-----
-connection {
-    maxIdleTime = Duration.ofMinutes(5)
-}
-----
-
-| `connection.maxCreateConnectionTime`
-a| Timeout used while establishing a new connection to the database.
-+
-*Applicable Steps:* Poll, Search, Save +
-*Optional/Required:* Optional +
-*Data Type:* `Duration` +
-*Default Value:* `Duration.ofMillis(5000)` +
-+
-.Example
-[source,kotlin]
-----
-connection {
-    maxCreateConnectionTime = Duration.ofSeconds(10)
-}
-----
-
-| `connection.applicationName`
-a| Name of the application reported to the database, for example in `pg_stat_activity`. Only PostgreSQL uses it.
-+
-*Applicable Steps:* Poll, Search, Save +
-*Optional/Required:* Optional +
-*Data Type:* `String` +
-*Default Value:* `"sql"` +
-+
-.Example
-[source,kotlin]
-----
-connection {
-    applicationName = "my-load-campaign"
-}
-----
-
-| `connection.ssl`
-a| Encrypts the connections with TLS (R2DBC option `ssl`). The driver verifies the certificate of the server against the trust store of the JVM, which accepts the certificates of public authorities such as Let's Encrypt. PostgreSQL also verifies that the certificate matches `host` (`sslMode=verify-full`).
-
-To change how the certificate is verified, set the options of the driver in `options`, for example `sslMode` and `sslRootCert` for PostgreSQL.
-+
-*Applicable Steps:* Poll, Search, Save +
-*Optional/Required:* Optional +
-*Data Type:* `Boolean` +
-*Default Value:* `false` +
-+
-.Example
-[source,kotlin]
-----
-connection {
-    host = "db.example.com"
-    ssl = true
-}
-----
-
-| `connection.options`
-a| Additional options of the R2DBC driver of the dialect, passed as they are to the connection factory. They take precedence over the other properties of `connection`. See the documentation of the driver for the available options, for example https://github.com/pgjdbc/r2dbc-postgresql#connection-factory-discovery[r2dbc-postgresql].
-+
-*Applicable Steps:* Poll, Search, Save +
-*Optional/Required:* Optional +
-*Data Type:* `Map<String, String>` +
-*Default Value:* `emptyMap()` +
-+
-.Example
-[source,kotlin]
-----
-connection {
-    ssl = true
-    // Encrypts the connection, but trusts the certificate signed by the authority in the file.
-    options = mapOf("sslMode" to "verify-ca", "sslRootCert" to "/etc/ssl/my-authority.pem")
-}
-----
-
-| `protocol`
-a| Selects the SQL dialect. The dialect drives the connection factory and rewrites the DSL placeholders to the vendor-specific syntax when necessary. +
-*Applicable Steps:* Poll, Search, Save +
-*Optional/Required:* Required unless inherited from `defaults` +
-*Data Type:* Function with parameter `Protocol` (enum): `POSTGRESQL`, `MARIADB`, `MYSQL`, `MSSQL`, `ORACLE` +
-*Default Value:* N/A +
-+
-.Example
+--
 [source,kotlin]
 ----
 protocol(Protocol.POSTGRESQL)
 ----
+--
+======
 
-| `query`
-a| Defines the SQL statement to execute.
+a| *Connection*: Connection of the steps, with the same <<_sql_poll_configuration,options>> as their `connection`. +
+*Optional*.
+
+[tabs]
+======
+YAML / JSON::
 +
-*Applicable Steps:* Poll, Search +
-*Optional/Required:* Required +
-*Data Type:* +
-Poll: `String` +
-Search: Lambda which receives the current `StepContext` and input, and returns a `String` +
-*Default Value:* N/A +
+--
+[source,yaml]
+----
+connection:
+  host: db.acme.com
+  port: 5432
+  database: qalipsis
+----
+--
+
+Kotlin::
 +
-For Poll, the statement must be an ordered `SELECT`; the first `ORDER BY` column is used automatically as the polling tie-breaker. There is no separate `tieBreaker` property in the SQL DSL.
-+
-All placeholders must be written as `?` in the DSL. The plugin converts them automatically for PostgreSQL (`$1`, `$2`, ...), Microsoft SQL Server (`@P1`, `@P2`, ...), and Oracle (`:1`, `:2`, ...).
-+
-.Example (Poll)
+--
 [source,kotlin]
 ----
-query(
-    """
-    select id, device, eventname
-    from events
-    where device <> ?
-    order by id
-    """.trimIndent()
-)
-----
-+
-.Example (Search)
-[source,kotlin]
-----
-query { stepContext, input ->
-    """
-    select id, username, enabled
-    from buildingentries
-    where action = ? and enabled = ?
-    order by id
-    """.trimIndent()
+connection {
+    host = "db.acme.com"
+    port = 5432
+    database = "qalipsis"
 }
 ----
+--
+======
 
-| `parameters`
-a| Ordered values bound to the placeholders in `query`.
+a| *Monitoring*: Events and meters published by the steps. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
 +
-*Applicable Steps:* Poll, Search +
-*Optional/Required:* Optional for queries without placeholders; otherwise required +
-*Data Type:* +
-Poll: `vararg Any?` +
-Search: Lambda which receives the current `StepContext` and input, and returns a `List<Any?>` +
-*Default Value:* +
-Poll: `[]` +
-Search: return `emptyList()` when no parameters are required +
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
 +
-The order of the values must match the order of the `?` placeholders in the query.
-+
-.Example (Poll)
+--
 [source,kotlin]
 ----
-parameters("Truck #1")
-----
-+
-.Example (Search)
-[source,kotlin]
-----
-parameters { stepContext, input ->
-    listOf(input.action, input.enabled)
+monitoring {
+    events = true
+    meters = true
 }
 ----
-
-| `tableName`
-a| Resolves the destination table for the `save` step.
-+
-*Applicable Steps:* Save +
-*Optional/Required:* Required +
-*Data Type:* Lambda which receives the current `StepContext` and input, and returns a `String` +
-*Default Value:* `{ _, _ -> "" }` +
-+
-.Example
-[source,kotlin]
-----
-tableName { stepContext, input ->
-    "buildingentries"
-}
-----
-
-| `columns`
-a| Resolves the ordered list of columns to populate in the generated `INSERT INTO ... VALUES ...` statement.
-+
-*Applicable Steps:* Save +
-*Optional/Required:* Required +
-*Data Type:* Lambda which receives the current `StepContext` and input, and returns a `List<String>` +
-*Default Value:* `{ _, _ -> emptyList() }` +
-+
-.Example
-[source,kotlin]
-----
-columns { stepContext, input ->
-    listOf("timestamp", "action", "username", "enabled")
-}
-----
-
-| `values`
-a| Produces the rows to insert. Each `SqlSaveRecord` is matched positionally to `columns`.
-+
-*Applicable Steps:* Save +
-*Optional/Required:* Required +
-*Data Type:* Lambda which receives the current `StepContext` and input, and returns a `List<SqlSaveRecord>` +
-*Default Value:* `{ _, _ -> emptyList() }` +
-+
-The save step does not batch records into one multi-row SQL statement; it inserts each `SqlSaveRecord` one by one.
-+
-.Example
-[source,kotlin]
-----
-values { stepContext, input ->
-    listOf(
-        SqlSaveRecord(
-            input.timestamp,
-            input.action,
-            input.username,
-            input.enabled
-        )
-    )
-}
-----
-
-| `pollDelay`
-a| Delay between the end of one poll execution and the start of the next one.
-+
-*Applicable Steps:* Poll +
-*Optional/Required:* Required +
-*Data Type:* `Duration` +
-*Default Value:* N/A +
-+
-.Example
-[source,kotlin]
-----
-pollDelay(Duration.ofSeconds(1))
-----
-
-| `flatten`
-a| Changes the output of `poll` from a batch `SqlPollResults<Map<String, Any?>>` to individual `DatasourceRecord<Map<String, Any?>>` items.
-+
-*Applicable Steps:* Poll +
-*Optional/Required:* Optional +
-*Data Type:* Function call `flatten()` +
-*Default Value:* Not enabled; poll emits batch results +
-+
-.Example
-[source,kotlin]
-----
-scenario.sql().poll {
-    // configuration
-}.flatten()
-----
-
-| `singletonConfiguration`
-a| Configures how the results of `poll` are delivered to scenario minions. The default delivery mode is unicast; it can be switched to broadcast.
-+
-*Applicable Steps:* Poll +
-*Optional/Required:* Optional +
-*Data Type:* `unicast()` or `broadcast(bufferSize, idleTimeout)` +
-*Default Value:* `unicast()` (`SingletonType.UNICAST`) +
-+
-.Example
-[source,kotlin]
-----
-broadcast(123, Duration.ofSeconds(20))
-----
-+
-Refer to xref:plugins/plugins.adoc#singletonconfiguration-parameters[SingletonConfiguration parameters] for details on the available strategies.
-
+--
+======
 |===
 
-=== Shared defaults for SQL steps
-You can define defaults once in the scenario section or just after, and let all following SQL steps inherit them.
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+scenario:
+  name: my-scenario
+  defaults:
+    sql:
+      protocol: POSTGRESQL # <1>
+      connection: # <2>
+        host: localhost
+        port: 5432
+        database: qalipsis
+        username: qalipsis
+        password: "{{ secret('db.password') }}"
+      monitoring: { events: true, meters: true } # <3>
+load:
+  - sql.poll:
+      query: select username, "timestamp" from buildingentries where action = ? order by "timestamp"
+      parameters: [ IN ]
+      pollDelay: 1s
+      connection: { maxSize: 2 } # <4>
+----
+<1> Protocol of the following SQL steps.
+<2> Connection of the following SQL steps.
+<3> Monitoring of the following SQL steps.
+<4> The step only completes the connection of the defaults.
+--
 
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 scenario {
-  sql().defaults { <1>
-    connection {
+  sql().defaults {
+    protocol(Protocol.POSTGRESQL) <1>
+    connection { <2>
       host = "localhost"
       port = 5432
       database = "qalipsis"
       username = "qalipsis"
       password = "qalipsis"
     }
-    protocol(Protocol.POSTGRESQL)
-    monitoring {
+    monitoring { <3>
       events = true
       meters = true
     }
   }
 }
+// ...
+sql().poll {
+    query("select username, \"timestamp\" from buildingentries where action = ? order by \"timestamp\"")
+    parameters("IN")
+    pollDelay(Duration.ofSeconds(1))
+    connection { maxSize = 2 } <4>
+}
 ----
-<1> Defaults are applied to subsequent SQL steps in the same scenario. Individual steps can still override values.
+<1> Protocol of the following SQL steps.
+<2> Connection of the following SQL steps.
+<3> Monitoring of the following SQL steps.
+<4> The step only completes the connection of the defaults.
+--
+======

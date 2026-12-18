@@ -1,12 +1,13 @@
 = InfluxDB plugin [.badge.oss]## ##[.badge.commercial]## ##[.badge.cloud]## ##
+:page-toclevels: 3
 
 == Overview
 
-The InfluxDB plugin connects QALIPSIS to https://www.influxdata.com/[InfluxDB].
+The InfluxDB plugin connects QALIPSIS to https://www.influxdata.com/[InfluxDB], to poll, save and search records with load testing and performance testing.
 
 Technologies addressed::
 * InfluxDB: https://www.influxdata.com/[]
-* Flux: https://docs.influxdata.com/flux/v0.x/[] 
+* Flux: https://docs.influxdata.com/flux/v0.x/[]
 
 Dependency::
 `io.qalipsis.plugin:qalipsis-plugin-influxdb`
@@ -14,22 +15,250 @@ Dependency::
 Namespace in scenario::
 `influxdb()`
 
+Steps in YAML and JSON::
+`influxdb.poll`, `influxdb.save`, `influxdb.search`, defaults `influxdb`.
+
 Client library::
 influxdb-client-kotlin: refer to the https://github.com/influxdata/influxdb-client-java/tree/master/client-kotlin[influxdb-client-kotlin].
 
+Example scenarios using a combination of the InfluxDB steps are provided on https://github.com/qalipsis/qalipsis-examples/tree/master/influxdb[GitHub].
+
+Each step below is described with its configuration, its output and its examples, in YAML or JSON and in Kotlin side by side. In a xref:develop-scenarios/declarative-scenarios.adoc[declarative scenario], the options are written as properties, whose values can be xref:develop-scenarios/declarative-scenarios.adoc#_expressions[expressions]. Select your format once in any example, and it applies to all of them.
+
+The defaults of the plugin are written once in the scenario and apply to the following steps, which can still override them. They are described in the <<_influxdb_defaults,InfluxDB defaults>>.
+
+QALIPSIS can also publish its meters and events to InfluxDB, and read them back to build data series and reports: see the <<_publishers,publishers>> and the <<_data_providers,data providers>>.
+
 == Supported steps
 
-=== Poll step
-The `poll` step within the InfluxDB plugin polls the newest records from the database, with a delay between each execution of a select query.
+=== InfluxDB steps
+
+The InfluxDB steps execute https://docs.influxdata.com/flux/v0.x/[Flux] queries and write points into InfluxDB 2: `poll` periodically fetches the newest records, `save` writes points built from the input, and `search` fetches records with a query built from the input.
+
+==== Poll step
+
+The `poll` step polls the newest records from the database, with a delay between each execution of the query.
 
 Ancestor::
 Scenario
 
 Functionality::
-The `poll` step is created only once in a scenario; it is then used throughout the scenario as called. The `poll` step within the InfluxDB plugin uses a strategy of “delivered at least once”.
+The `poll` step is created only once in a scenario; it is then used throughout the scenario as called. The `poll` step uses a strategy of "delivered at least once".
 
-Example::
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection to the InfluxDB server. The <<_influxdb_defaults,InfluxDB defaults>> are applied first, then `connect` overrides only the options it sets. The options are:
+
+* URL of the server, defaults to `http://127.0.0.1:8086`.
+* Name of the bucket. The Flux query names its own bucket: the bucket of the connection is not used by the `poll` step.
+* Name of the organization.
+* Name and password of the user for the basic authentication, set together.
+* GZIP compression of the requests, disabled by default.
+
+*Optional*.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+connect:
+  url: http://localhost:8086
+  bucket: iot
+  org: qalipsis
+  user: DJones
+  password: Oxford1987
+  gzip: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    server(url = "http://localhost:8086", bucket = "iot", org = "qalipsis")
+    basic(user = "DJones", password = "Oxford1987")
+    enableGzip()
+}
+----
+--
+======
+
+a| *Query*: https://docs.influxdata.com/flux/v0.x/[Flux] query to execute at each poll. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+query: >-
+  from(bucket: "iot")
+    \|> range(start: -15m)
+    \|> filter(fn: (r) => r._measurement == "battery_state")
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+query(
+    """
+    from(bucket: "iot")
+        \|> range(start: -15m)
+        \|> filter(fn: (r) => r._measurement == "battery_state")
+    """.trimIndent()
+)
+----
+--
+======
+
+a| *Poll delay*: Delay between the end of a poll and the start of the next one. +
+*Optional*, defaults to 10 seconds.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+pollDelay: 1s
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+pollDelay(Duration.ofSeconds(1))
+----
+--
+======
+
+a| *Flatten*: Provides the records one by one instead of a list. +
+*Optional*, defaults to `false`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+flatten: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+influxdb().poll { ... }.flatten()
+----
+--
+======
+
+a| *Delivery to the minions*: How the polled results are delivered to the minions: `unicast`, `broadcast` or `loop`, with the size of the buffer and the idle timeout. Refer to xref:plugins/plugins.adoc#singletonconfiguration-parameters[Singleton configuration parameters] for the strategies. In YAML and JSON, this option is not available yet. +
+*Optional*, defaults to `unicast` with an unlimited buffer.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+Not available yet.
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+broadcast(bufferSize = 100, idleTimeout = Duration.ofSeconds(20))
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+The step forwards the records fetched by each poll: the list of `FluxRecord` under `results` and the meters of the query under `meters` (`fetchedRecords` and `timeToResult`). With the option flatten, the step forwards each `FluxRecord` apart.
+
+A `FluxRecord` exposes `values` (all the columns by name, such as `_value`, `_time` or the tags), `value`, `field`, `measurement`, `time`, `start` and `stop`.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - influxdb.poll:
+      connect: # <1>
+        url: http://localhost:18086
+        bucket: iot
+        org: qalipsis
+        user: DJones
+        password: Oxford1987
+      query: >- # <2>
+        from(bucket: "iot")
+          |> range(start: -15m)
+          |> filter(fn: (r) => r._measurement == "battery_state")
+      pollDelay: 1s # <3>
+      flatten: true # <4>
+  - verify: input.values['_value'] > 0 # <5>
+----
+<1> Defines the connection parameters to InfluxDB.
+<2> Specifies a query respecting the requirements of https://www.influxdata.com/[InfluxDB].
+<3> Waits one second between the end of a poll and the start of the next one.
+<4> Provides the records one by one.
+<5> Reads the columns of the record from `values`.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 influxdb().poll {
@@ -43,51 +272,315 @@ influxdb().poll {
     }
     query( <2>
         """
-        from(bucket:"${iot}")
+        from(bucket: "iot")
             |> range(start: -15m)
-            |> filter(
-                fn: (r) => r._measurement == "battery_state" 
-            )               
-    """.trimIndent()
+            |> filter(fn: (r) => r._measurement == "battery_state")
+        """.trimIndent()
     )
-    pollDelay(Duration.ofSeconds(1))
+    pollDelay(Duration.ofSeconds(1)) <3>
+}.flatten() <4>
+.verify { record -> <5>
+    assertThat(record.values["_value"] as Double).isGreaterThan(0.0)
 }
 ----
 <1> Define the connection parameters to InfluxDB.
 <2> Specify a query respecting the requirements of https://www.influxdata.com/[InfluxDB].
+<3> Wait one second between the end of a poll and the start of the next one.
+<4> Provide the records one by one.
+<5> Read the columns of the record from `values`.
+--
+======
 
 Tip::
 Use the `poll` step with a join operator to verify the values that the tested system saves to the database.
 
-Reference: Documentation::
+Reference documentation::
 Refer to the https://docs.influxdata.com/[InfluxDB] documentation for further parameter and configuration information.
- 
-=== Save step
-The `save` step within the InfluxDB plugin persists a batch of records into the InfluxDB bucket using a specific `points` class.
+
+==== Save step
+
+The `save` step persists a batch of points into an InfluxDB bucket, for each input it receives.
 
 Ancestor::
 Step
 
 Functionality::
-The `save` step's input and step context are used to generate the bucket, the list of points with their measurement, and tags and fields, which are then combined and forwarded to the database.
+The input of the `save` step and the step context are used to generate the bucket, the organization and the list of points with their measurement, tags and fields, which are then combined and forwarded to the database.
 
-Example::
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection to the InfluxDB server. The <<_influxdb_defaults,InfluxDB defaults>> are applied first, then `connect` overrides only the options it sets. The options are:
+
+* URL of the server, defaults to `http://127.0.0.1:8086`.
+* Name of the bucket, the default bucket of the points in YAML and JSON.
+* Name of the organization, the default organization of the points in YAML and JSON.
+* Name and password of the user for the basic authentication, set together.
+* GZIP compression of the requests, disabled by default.
+
+*Optional*: without `connect`, the step uses the connection of the defaults.
+
+[tabs]
+======
+YAML / JSON::
 +
+--
+[source,yaml]
+----
+connect:
+  url: http://localhost:8086
+  bucket: iot
+  org: qalipsis
+  user: DJones
+  password: Oxford1987
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    server(url = "http://localhost:8086", bucket = "iot", org = "qalipsis")
+    basic(user = "DJones", password = "Oxford1987")
+}
+----
+--
+======
+
+a| *Bucket*: Bucket where the points are saved, which can depend on the input and the step context. +
+*Optional* in YAML and JSON, defaults to the bucket of the connection. *Required* in Kotlin, where the bucket of the connection is not used.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+bucket: "iot-{{ input.site }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+query {
+    bucket = { _, input -> "iot-${input.site}" }
+}
+----
+--
+======
+
+a| *Organization*: Organization of the bucket, which can depend on the input and the step context. +
+*Optional* in YAML and JSON, defaults to the organization of the connection. *Required* in Kotlin, where the organization of the connection is not used.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+org: qalipsis
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+query {
+    organization = { _, _ -> "qalipsis" }
+}
+----
+--
+======
+
+a| *Points*: Points to save for each input. Each point has a measurement (required), tags (texts by name), fields (required, texts, numbers or booleans by name) and a time. In YAML and JSON, the time is an instant, epoch milliseconds or an ISO-8601 text, and defaults to the reception time; the values can use the variables `input` and `context`. In Kotlin, the points are created with the class `Point` of the InfluxDB client. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+records:
+  - measurement: battery_state
+    tags: { device_id: "{{ input.deviceId }}" }
+    fields: { battery_level: "{{ input.batteryLevel }}" }
+    time: "{{ input.timestamp }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+query {
+    points = { _, input ->
+        listOf(
+            Point.measurement("battery_state")
+                .addTag("device_id", input.deviceId)
+                .addField("battery_level", input.batteryLevel)
+                .time(input.timestamp, WritePrecision.MS)
+        )
+    }
+}
+----
+--
+======
+
+a| *Points for each item of a list*: Creates one point for each item of a list, instead of listing the points. In YAML and JSON, `forEach` is an expression returning the list, `as` the name of the variable containing the item (defaults to `item`), and `record` the point created for each item, with the same properties as the items of `records`. In Kotlin, map the list into points. +
+*Optional*, replaces the list of points.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+forEach: input.measures
+as: measure
+record:
+  measurement: temperature
+  tags: { room: "{{ measure.room }}" }
+  fields: { value: "{{ measure.value }}" }
+  time: "{{ measure.timestamp }}"
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+query {
+    points = { _, input ->
+        input.measures.map { measure ->
+            Point.measurement("temperature")
+                .addTag("room", measure.room)
+                .addField("value", measure.value)
+                .time(measure.timestamp, WritePrecision.MS)
+        }
+    }
+}
+----
+--
+======
+
+a| *Precision*: Precision of the time of the points: `S`, `MS`, `US` or `NS`. In Kotlin, the precision is set on each point, together with its time. +
+*Optional*, defaults to `NS`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+precision: ms
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+Point.measurement("temperature")
+    .time(measure.timestamp, WritePrecision.MS)
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+The step forwards the input under `input`, the saved points under `points` and the meters of the query under `meters` (`savedPoints` and `timeToResult`).
+
+===== Examples
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - influxdb.save:
+      connect: # <1>
+        url: http://localhost:18086
+        bucket: iot
+        org: qalipsis
+        user: DJones
+        password: Oxford1987
+      bucket: iot # <2>
+      org: qalipsis
+      records: # <3>
+        - measurement: battery_state
+          fields: { battery_level: "{{ input.batteryLevel }}" }
+          tags: { device_id: "{{ input.deviceId }}", timestamp: "{{ toMillis(input.timestamp) / 1000 }}" }
+----
+<1> Defines the connection parameters to InfluxDB.
+<2> Specifies the bucket and organization where the points are saved, which default to the ones of the connection.
+<3> Describes the points to save, with their measurement, fields and tags.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
+.influxdb()
 .save {
-    connect { <1> 
+    connect { <1>
         server(
-            url =  "http://localhost:18086",
+            url = "http://localhost:18086",
             bucket = "iot",
             org = "qalipsis"
         )
         basic(user = "DJones", password = "Oxford1987")
     }
-    query {  <2>
-        bucket = { StepContext, input -> "iot" }
+    query {
+        bucket = { _, _ -> "iot" } <2>
         organization = { _, _ -> "qalipsis" }
-        points = { _, input ->
+        points = { _, input -> <3>
             listOf(
                 Point.measurement("battery_state")
                     .addField("battery_level", input.batteryLevel)
@@ -99,27 +592,212 @@ Example::
 }
 ----
 <1> Define the connection parameters to InfluxDB.
-<2> Specify a query respecting the requirements of https://www.influxdata.com/[InfluxDB].
+<2> Specify the bucket and organization where the points are saved.
+<3> Create the points to save, with their measurement, fields and tags.
+--
+======
 
-//-
+A point for each item of a list:
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - influxdb.save:
+      precision: ms # <1>
+      forEach: input.measures # <2>
+      as: measure
+      record:
+        measurement: temperature
+        tags: { room: "{{ measure.room }}" }
+        fields: { value: "{{ measure.value }}" }
+        time: "{{ measure.timestamp }}"
+----
+<1> Saves the time of the points in milliseconds.
+<2> Creates a point for each item of `input.measures`, named `measure` in the templates.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.influxdb()
+.save {
+    connect { } // Uses the connection of the defaults.
+    query {
+        bucket = { _, _ -> "iot" }
+        organization = { _, _ -> "qalipsis" }
+        points = { _, input ->
+            input.measures.map { measure -> <2>
+                Point.measurement("temperature")
+                    .addTag("room", measure.room)
+                    .addField("value", measure.value)
+                    .time(measure.timestamp, WritePrecision.MS) <1>
+            }
+        }
+    }
+}
+----
+<1> Save the time of the points in milliseconds.
+<2> Create a point for each item of `input.measures`.
+--
+======
+
 Tips::
 * Use the `save` step after a `collect` step to reduce the number of queries executed onto the database and to reduce the load your scenario generates on the test system.
 * The `save` step is extremely flexible: bucket, tags, measurement and fields might depend on the context and input value received from the previous step.
 
-//-
 Reference documentation::
 Refer to the https://docs.influxdata.com/[InfluxDB] documentation for further parameter and configuration information.
 
-=== Search step
-The `search` step within the InfluxDB plugin searches records in the database using a search query.
+==== Search step
+
+The `search` step searches records in the database with a query built from the input it receives.
 
 Ancestor::
 Step
 
 Functionality::
-The `search` step's input and step context are used to generate a query; the batch of results is then forwarded to the next step(s).
+The input of the `search` step and the step context are used to generate a query; the batch of results is then forwarded to the next steps.
 
-Example::
+===== Configuration
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection to the InfluxDB server. The <<_influxdb_defaults,InfluxDB defaults>> are applied first, then `connect` overrides only the options it sets. The options are:
+
+* URL of the server, defaults to `http://127.0.0.1:8086`.
+* Name of the bucket. The Flux query names its own bucket: the bucket of the connection is not used by the `search` step.
+* Name of the organization.
+* Name and password of the user for the basic authentication, set together.
+* GZIP compression of the requests, disabled by default.
+
+*Optional*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  url: http://localhost:8086
+  org: qalipsis
+  user: DJones
+  password: Oxford1987
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    server(url = "http://localhost:8086", bucket = "iot", org = "qalipsis")
+    basic(user = "DJones", password = "Oxford1987")
+}
+----
+--
+======
+
+a| *Query*: https://docs.influxdata.com/flux/v0.x/[Flux] query to execute for each input. In YAML and JSON, it is a template that can use the variables `input` and `context`. In Kotlin, it is built from the step context and the input. +
+*Required*.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+query: >-
+  from(bucket: "iot")
+    \|> range(start: -15m)
+    \|> filter(fn: (r) => r.device_id == "{{ input.deviceId }}")
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+query { _, input ->
+    """
+    from(bucket: "iot")
+        \|> range(start: -15m)
+        \|> filter(fn: (r) => r.device_id == "${input.deviceId}")
+    """.trimIndent()
+}
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+The step forwards the input under `input`, the list of `FluxRecord` under `results` and the meters of the query under `meters` (`fetchedRecords` and `timeToResult`). Use the step `flatten` to process the records one by one.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+  - influxdb.search:
+      connect: # <1>
+        url: http://localhost:18086
+        bucket: iot
+        org: qalipsis
+        user: DJones
+        password: Oxford1987
+      query: >- # <2>
+        from(bucket: "iot")
+          |> range(start: -15m)
+          |> filter(fn: (r) => r._measurement == "battery_state" and r.device_id == "{{ input.deviceId }}" and r.timestamp == "{{ toMillis(input.timestamp) / 1000 }}")
+----
+<1> Defines the connection parameters to InfluxDB.
+<2> Specifies a query respecting the requirements of https://www.influxdata.com/[InfluxDB], which can use the variables `input` and `context`.
+--
+
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 .influxdb()
@@ -132,235 +810,150 @@ Example::
         )
         basic(user = "DJones", password = "Oxford1987")
     }
-    query { StepContext, input -> <2>
+    query { _, input -> <2>
         """
-            from(bucket: "${iot}")
-                |> range(start: -15m)
-                |> filter(
-                    fn: (r) => r._measurement == "${"battery_state"}" and
-                    r.${"device_id"} == "${input.deviceId}" and
-                    r.${"timestamp"} == "${input.timestamp.epochSecond}"
-                )               
+        from(bucket: "iot")
+            |> range(start: -15m)
+            |> filter(
+                fn: (r) => r._measurement == "battery_state" and
+                r.device_id == "${input.deviceId}" and
+                r.timestamp == "${input.timestamp.epochSecond}"
+            )
         """.trimIndent()
     }
 }
 ----
 <1> Define the connection parameters to InfluxDB.
-<2> Specify a query respecting the requirements of https://www.influxdata.com/[InfluxDB].
+<2> Build a query respecting the requirements of https://www.influxdata.com/[InfluxDB], from the step context and the input.
+--
+======
 
-//-
 Tip::
 Use the `search` step after a `collect` step to reduce the number of queries executed onto the database and to reduce the load the scenario generates on the test system.
 
 Reference documentation::
 Refer to the https://docs.influxdata.com/[InfluxDB] documentation for further parameter and configuration information.
 
-== Configuration
+==== InfluxDB defaults
 
+The defaults apply to the `poll`, `save` and `search` steps that follow them in the scenario. They are applied first, then the options of the step override them: in Kotlin, each function called in the `connect` or `monitoring` block of the step replaces the values it sets (`server` sets the URL, the bucket and the organization together); in YAML and JSON, each property of `connect` or `monitoring` set in the step replaces the one of the defaults, the user and the password going together.
 
-=== DSL parameters
-Available parameters are described in the table below.
-[cols="1,4" options="header"]
+[cols="1", options="header"]
 |===
-| *Parameter* 
-| *Description*
+| Option
 
-| `connect`  +
-a| Defines the connection parameters to https://www.influxdata.com/[InfluxDB]. +
-*Applicable Steps:* Poll, Search, Save +
-*Optional/Required:* Required, unless defined in the <<_shared_defaults_for_influxdb_steps,shared defaults>> +
-*Data Type:* Lambda within which connection parameters are defined. +
-*Default Value:* N/A +
+a| *Connection*: Connection of the InfluxDB steps, with the same options as their `connect`. +
+*Optional*.
 
-.Example
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  url: http://localhost:8086
+  bucket: iot
+  org: qalipsis
+  user: DJones
+  password: Oxford1987
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
 connect {
-    server(
-        url = "http://localhost:18086",
-        bucket = "iot",
-        org = "qalipsis"
-    ) 
+    server(url = "http://localhost:8086", bucket = "iot", org = "qalipsis")
+    basic(user = "DJones", password = "Oxford1987")
 }
 ----
+--
+======
 
-| `connect.server`  +
-a| Identifies the server parameters for the connection to https://www.influxdata.com/[InfluxDB]. +
-*Applicable Steps:* Poll, Search, Save +
-*Optional/Required:* Required +
-*Data Type:* Named function argument +
-*Default Value:* N/A +
- 
-.Example
+a| *Monitoring*: Events and meters published by the InfluxDB steps. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
 [source,kotlin]
 ----
-connect {
-    server(
-        url = "http://localhost:18086",
-        bucket = "iot",
-        org = "qalipsis"
-    )
+monitoring {
+    events = true
+    meters = true
 }
 ----
-
-| `connect.server.url`  
-a| Identifies the url for the connection to https://www.influxdata.com/[InfluxDB]. +
-*Applicable Steps:* Poll, Search, Save +
-*Optional/Required:* Required +
-*Data Type:* url +
-*Default Value:* http://localhost:8086 +
- 
-.Example
-[source,kotlin]
-----
-connect {
-    server(
-        url = "http://localhost:8086"
-    )
-}
-----
- 
-| `connect.server.bucket`  
-a| Name of the bucket to use; a bucket defines the the highest level of data organization in InfluxDB. +
-*Applicable Steps:* Poll, Search, Save +
-*Optional/Required:* Required +
-*Data Type:* String +
-*Default Value:* "" +
- 
-.Example
-[source,kotlin]
-----
-connect {
-    server(
-        bucket = "iot"
-    )
-}
-----
-
-|`connect.server.org`  
-a| The name of the organization (i.e., workspace) associated with the bucket. +
-*Applicable Steps:* Poll, Search, Save +
-*Optional/Required:* Required +
-*Data Type:* String +
-*Default Value:* N/A +
- 
-.Example
-[source,kotlin]
-----
-connect {
-    server(
-    org = "qalipsis"
-    )
-}
-----
-
-| `query` 
-a| Specifies a query respecting the requirements of https://www.influxdata.com/[InfluxDB]. +
-*Applicable Steps:* Poll, Save, Search +
-*Optional/Required:* Required +
-*Data Type:* Lambda that returns a String. +
-*Default Value:* N/A +
-
-.Example (Poll)
-[source,kotlin]
-----
-query( 
-    """
-    from(bucket:"${iot}")
-        \|> range(start: -15m)
-        \|> filter(
-            fn: (r) => r._measurement == "battery_state"
-        )
-""".trimIndent()
-)
-----
-
-.Example (Save)
-----
-query {  
-    bucket = { _, _ -> "iot" }
-    organization = { _, _ -> "qalipsis" }
-    points = { _, input ->
-        listOf(
-            Point.measurement("battery_state")
-                .addField("battery_level", input.batteryLevel)
-                .addTag("device_id", input.deviceId)
-                .addTag("timestamp", input.timestamp.epochSecond.toString())
-        )
-    }
-}
-----
-
-.Example (Search)
-----
-query { _, input -> <
-    """
-        from(bucket: "${iot}")
-            \|> range(start: -15m)
-            \|> filter(
-                fn: (r) => r._measurement == "${"battery_state"}" and
-                r.${"device_id"} == "${input.deviceId}" and
-                r.${"timestamp"} == "${input.timestamp.epochSecond}"
-        )               
-    """.trimIndent()
-}
-----
-
-| `parameters`
-a|Binds values to the clauses of the prepared query. +
-*Applicable Step:* Poll +
-*Optional/Required:* Optional +
-*Data Type:* + Lambda that returns a string. +
-*Default Value:* `List<Any>` / `vararg Any` + 
- 
-.Example 
-[source,kotlin]
-----
-parameters(listOf(1, "abc")) or parameters(1, "abc") 
-----
-
-| `pollDelay`
-a| Specifies the delay between query executions. +
-*Applicable Step:* Poll +
-*Optional/Required:* Optional  +
-*Data Type:* java.time.Duration +
-*Default Value:* N/A + 
-
-.Example
-[source,kotlin]
-----
-pollDelay(Duration.ofSeconds(1)) 
-----
-
-| `singletonConfiguration`
-a| Configures how polled results are delivered to scenario minions. +
- Refer to xref:plugins/plugins.adoc#singletonconfiguration-parameters[SingletonConfiguration parameters] for details on strategies and examples of usage.
+--
+======
 |===
 
-=== Shared defaults for InfluxDB steps
-You can define defaults once in the scenario section or just after, and let all following InfluxDB steps inherit them.
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+scenario:
+  name: my-scenario
+  defaults:
+    influxdb:
+      connect: { url: http://localhost:8086, bucket: iot, org: qalipsis, user: DJones, password: Oxford1987 } # <1>
+      monitoring: { events: false, meters: true } # <2>
+load:
+  - influxdb.poll:
+      query: 'from(bucket: "iot") |> range(start: -15m)' # <3>
+      flatten: true
+----
+<1> Connection of the following InfluxDB steps.
+<2> Monitoring of all the InfluxDB steps.
+<3> The step only sets its query, and uses the connection of the defaults.
+--
 
+Kotlin::
++
+--
 [source,kotlin,linenumbers]
 ----
 scenario {
-  influxdb().defaults { <1>
-    connect {
-      server(
-        url = "http://localhost:8086",
-        bucket = "iot",
-        org = "qalipsis"
-      )
+  influxdb().defaults {
+    connect { <1>
+      server(url = "http://localhost:8086", bucket = "iot", org = "qalipsis")
+      basic(user = "DJones", password = "Oxford1987")
     }
-    monitoring {
-      events = true
+    monitoring { <2>
+      events = false
       meters = true
     }
   }
 }
+// ...
+influxdb().poll {
+    query("""from(bucket: "iot") |> range(start: -15m)""") <3>
+}.flatten()
 ----
-<1> Defaults are applied to subsequent InfluxDB steps in the same scenario. Individual steps can still override values.
+<1> Connection of the following InfluxDB steps.
+<2> Monitoring of all the InfluxDB steps.
+<3> The step only sets its query, and uses the connection of the defaults.
+--
+======
 
-== Analytics
+== Publishers
 
 QALIPSIS can publish the meters and events collected during a campaign to InfluxDB through dedicated publishers.
 
@@ -449,7 +1042,7 @@ events:
       url: http://localhost:8086
       min-level: INFO
       linger-period: 10s
-      batch-size: 40000
+      batch-size: 2000
       max-pending-events: 100000
       publishers: 1
       username:
@@ -488,7 +1081,7 @@ a|Maximum time the events are buffered before forcing a flush to InfluxDB, even 
 |`events.export.influxdb.batch-size`
 a|Maximum number of events buffered between two publications to InfluxDB. +
 *Data Type:* Positive integer +
-*Default Value:* `40000`
+*Default Value:* `2000`
 
 |`events.export.influxdb.max-pending-events`
 a|Maximum number of events of a factory waiting for their export, either buffered or being sent. When it is reached, the factory delays the execution of the steps until events are exported, which reduces the load generated by the campaign. The campaign report mentions it. +
@@ -504,22 +1097,22 @@ a|Number of concurrent publishers that can send event batches to InfluxDB. +
 |`events.export.influxdb.username`
 a|Name of the user used for basic authentication when connecting to InfluxDB. +
 *Data Type:* String +
-*Default Value:* Empty string
+Set it in your configuration, for example from an environment variable or a secret store.
 
 |`events.export.influxdb.password`
 a|Password of the user used for basic authentication when connecting to InfluxDB. +
 *Data Type:* String +
-*Default Value:* Empty string
+Set it in your configuration, for example from an environment variable or a secret store. Do not rely on a default value.
 
 |`events.export.influxdb.org`
 a|Name of the InfluxDB organization to which the events are written. +
 *Data Type:* String +
-*Default Value:* Empty string
+*Default Value:* `qalipsis`
 
 |`events.export.influxdb.bucket`
 a|Name of the InfluxDB bucket where the events are written. +
 *Data Type:* String +
-*Default Value:* Empty string
+*Default Value:* `qalipsis-event`
 
 |===
 
