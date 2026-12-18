@@ -17,6 +17,83 @@ Feedback on this release, including bugs and suggested enhancements, is welcome 
 
 All the public versions of QALIPSIS OSS are available on the https://mvnrepository.com/artifact/io.qalipsis/qalipsis-platform/versions[Maven central repository].
 
+=== v0.18.h — 2026-12-01
+
+==== Highlights
+
+This version is about performance: a single factory generates more load with the same machine.
+
+- **Steady throughput with hundreds of thousands of minions** — the campaign threads are event loops that take over the work of
+  busy ones, minions no longer wait for a timer between iterations, and a step execution allocates much less memory.
+- **Lock-free timers** — percentiles are recorded without any lock (two significant digits, nearest rank).
+- **HTTP plugin uses all the processors** — one I/O thread per processor instead of a single one, and the `WARMUP` and
+  `ON_DEMAND` strategies scale with the minions. New in `connect { }`: `connectTimeout`, `responseTimeout`,
+  `ioThreadCount`.
+- **Reliable Netty connections** — closed after a read timeout, no more leaks on failing pool connections.
+- **Meters combined across factories** — with several factories, `shouldSatisfy`, the report and the time series use
+  the values of the whole campaign.
+  See xref:up-and-running/advanced-deployment-modes/cluster.adoc#_meters_of_a_campaign_running_on_several_factories[Meters of a campaign running on several factories].
+- **`verifyIncreasing` and `verifyDecreasing`** — new steps to verify the evolution of a value per key, with a percentile tolerance.
+  See xref:develop-scenarios/steps.adoc[the steps].
+- **SQL plugin over TLS.**
+
+==== Fixes
+
+- The SQL plugin could return the rows of another minion, or fail with protocol errors, under concurrency.
+- The R2DBC Jasync plugin could not connect to PostgreSQL with the SCRAM authentication.
+- The HTTP plugin applied the configuration of the first step to all the steps sharing a connection provider.
+- The publishers of events and meters of the plugins could lose data, fail or block when stopping.
+- A campaign could hang when a stage completed after its minion, or when the validation of its configuration failed at
+  autostart.
+- The live report on the console could run out of memory and block the process when no terminal was attached.
+- Non-finite measurements of timers, summaries and throughputs are no longer published.
+- A pool whose items could not be created kept retrying.
+
+==== New configuration
+
+[cols="2,1,3", options="header"]
+|===
+| Property | Default | Description
+
+| `meters.redis.enabled`
+| `true`
+| Combines the meters in Redis when a campaign runs on several factories. Set to `false` to keep the meters of each factory in memory.
+
+| `meters.redis.linger`
+| `1s`
+| Period of the bulk flushes of the meters to Redis.
+
+| `meters.redis.final-timeout`
+| `10s`
+| Maximal duration to wait for the final values of the meters at the end of the campaign.
+
+| `meters.redis.shards`
+| `16`
+| Count of shards distributing the meters over the nodes of a Redis cluster.
+
+| `meters.redis.sharded-pub-sub`
+| `true`
+| Uses the sharded Pub/Sub of Redis 7.0 or later. Set to `false` with older Redis servers.
+
+| `steps.evolution-verification.linger`
+| `1s`
+| Period at which the counts of `verifyIncreasing` and `verifyDecreasing` are combined across the factories.
+|===
+
+==== Upgrade notes
+
+- **HTTP plugin:** the response timeout now defaults to 10 seconds instead of 2. Set `responseTimeout` in `connect { }`
+  to keep a shorter one. `readTimeout` is deprecated: use `responseTimeout`.
+- **Several factories with Redis:** combining the meters requires Redis 7.0 or later. With an older Redis server, set
+  `meters.redis.sharded-pub-sub` to `false`, or `meters.redis.enabled` to `false` to keep the former behaviour.
+- **Percentiles of the timers** may differ slightly from the previous versions, because of the new computation
+  (two significant digits, nearest rank).
+
+==== Versions
+
+QALIPSIS OSS 0.18.6; plugins: Elasticsearch 0.18.5, Graphite 0.18.5, HTTP 0.18.4, InfluxDB 0.18.5, Kafka 0.18.5,
+Netty 0.18.3, R2DBC Jasync 0.18.3, SQL 0.18.3, TimescaleDB 0.18.6.
+
 === v0.18.f — 2026-10-08
 
 ==== Highlights
