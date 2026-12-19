@@ -136,6 +136,40 @@ The value of `ecommerce-purchase.action-pace` can then be specified in the `qali
 
 More information about the configuration is available in the xref:up-and-running/configuration/provide-configuration.adoc[Configuration and execution] section.
 
+=== Declaring the parameters of a scenario
+
+The parameters of a scenario are shown when a campaign is configured, with their type, default value and description,
+so that their values can be set for this campaign only. A declarative scenario lists them under
+xref:develop-scenarios/declarative-scenarios.adoc#_configuration_properties[`configuration`]. A Kotlin scenario
+declares them in the `parameters` of the `@Scenario` annotation, and still reads their values with `@Property`:
+
+[source,kotlin,linenumbers]
+----
+import io.qalipsis.api.annotations.Property
+import io.qalipsis.api.annotations.Scenario
+import io.qalipsis.api.annotations.ScenarioParameter
+import io.qalipsis.api.annotations.ScenarioParameterType
+
+class EcommercePurchase {
+
+    @Scenario(
+        "login-select-and-checkout",
+        parameters = [
+            ScenarioParameter(
+                "ecommerce-purchase.action-pace", type = ScenarioParameterType.DURATION, defaultValue = "10s",
+                description = "Pause between two actions of a user"
+            )
+        ]
+    )
+    fun fromLoginToCheckout(@Property(name = "ecommerce-purchase.action-pace", orElse = "10s") actionPaceDuration: Duration) {
+        // ...
+    }
+}
+----
+
+The type is one of `STRING` (default), `INTEGER`, `DECIMAL`, `BOOLEAN` and `DURATION`. A parameter without default
+value is required. A key cannot be declared twice in a scenario.
+
 == Injecting iterable containers
 QALIPSIS supports the injection of a single instance of beans as shown above, as well as an `Iterable` or any of its subtypes `Collection`, `List`, `Set` and their derivatives and `Optional` for properties as in the example below.
 
