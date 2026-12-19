@@ -361,7 +361,7 @@ search {
 ----
 
 | `search.tieBreaker`
-a| Name of the field used to track the last-seen value for polling. Only records whose `tieBreaker` field value is greater than (or less than, if sorted descending) the last polled value will be fetched in the next poll. Must be the first field listed in `sort`. +
+a| Name of the field used to track the last-seen value for polling. The next poll fetches the records whose `tieBreaker` field value is greater than or equal to (or less than or equal to, if sorted descending) the last polled value, and skips those already received with that value. Must be the first field listed in `sort`. +
 *Applicable Step:* Poll +
 *Optional/Required:* Required +
 *Data Type:* `String` +

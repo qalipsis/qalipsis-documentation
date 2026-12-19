@@ -151,7 +151,7 @@ redisLettuce().streamsConsume {
 <7> Emits one `LettuceStreamsConsumedRecord` at a time.
 
 Tip::
-Use `offset(LettuceStreamsConsumerOffset.LAST_CONSUMED)` when you want the group to continue from pending/acked state and `LATEST` when you only want new records.
+Use `offset(LettuceStreamsConsumerOffset.LAST_CONSUMED)` when you want an existing group to continue after the last record delivered to it, and `LATEST` when you only want new records. With `LAST_CONSUMED`, a group that does not exist yet is created at the end of the stream, as with `LATEST`.
 
 Reference Documentation::
 Refer to https://redis.io/docs/[Redis] and https://lettuce.io/core/release/reference/[Lettuce] for stream and topology details.

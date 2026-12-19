@@ -168,7 +168,7 @@ Available parameters are described in the table below.
 | `connect`  +
 a| Defines the connection parameters to https://www.influxdata.com/[InfluxDB]. +
 *Applicable Steps:* Poll, Search, Save +
-*Optional/Required:* Required +
+*Optional/Required:* Required, unless defined in the <<_shared_defaults_for_influxdb_steps,shared defaults>> +
 *Data Type:* Lambda within which connection parameters are defined. +
 *Default Value:* N/A +
 
