@@ -52,7 +52,7 @@ The `poll` step is created only once in a scenario. It executes the query with t
 | Option
 
 a| *URL*: URL of the render API of Graphite-web, including its path, such as `http://localhost:8080/render`. +
-*Optional*, defaults to the URL of the <<_graphite_defaults,defaults>>, or `http://127.0.0.1:8086`.
+*Optional*, defaults to the URL of the <<_graphite_defaults,defaults>>, or `http://127.0.0.1:8080/render`.
 
 [tabs]
 ======
