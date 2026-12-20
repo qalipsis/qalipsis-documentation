@@ -209,6 +209,27 @@ The process lists the valid scenarios and exits with the code `0`. If a scenario
 
 The option `--scenarios` or `-s` limits the validation to the selected scenarios.
 
+=== Supported step types (Standalone and factory only)
+
+The option `--step-types` prints the types of the steps that the declarative scenarios can use with the plugins of the
+classpath, then stops the process without connecting to a head:
+
+[source,shell]
+----
+java -jar my-project-qalipsis.jar factory --step-types
+----
+
+The types are printed on a single line, as a JSON array after the prefix `Supported step types: `, and the process
+exits with the code `0`:
+
+[source]
+----
+Supported step types: ["delay","http","returns","verify"]
+----
+
+You can use it to check which plugins a factory image provides before writing or uploading a
+xref:develop-scenarios/declarative-scenarios.adoc[declarative scenario].
+
 === Autostart (Cluster and standalone)
 
 As stated above, QALIPSIS starts in an idle state by default. If you want to start a test campaign immediately after starting QALIPSIS, you can use the `--autostart` option.
