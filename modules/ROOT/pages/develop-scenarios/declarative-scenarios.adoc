@@ -348,9 +348,12 @@ load:
 == Uploading the scenarios [.badge.commercial]## ##[.badge.cloud]## ##
 
 With the commercial edition and QALIPSIS Cloud, you can upload your files to the head, without building nor deploying
-anything. The head verifies a file on one of the running factories of your tenant, stores the scenarios it declares,
-and sends them to the factories with each campaign that runs them. The factories keep them in memory for the campaign
-only.
+anything. The head verifies a file on a factory of your tenant, stores the scenarios it declares, and sends them to the
+factories with each campaign that runs them. The factories keep them in memory for the campaign only.
+
+The factory verifying a file is one of the idle factories of your tenant. When the factories are deployed on demand
+for each campaign, as in QALIPSIS Cloud, a factory of the runtime image is started for the verification only, then
+removed: the upload then takes the time to start it, up to a few minutes.
 
 Upload a file, or its content as text, with a user or an API token having the permission to write the scenarios:
 
@@ -391,10 +394,26 @@ A file is refused when:
 * it is empty or larger than the maximal size (1 MiB by default, see the configuration `scenario.declaration.max-size` of the head; in QALIPSIS Cloud, it depends on your plan);
 * it contains errors (unknown steps, invalid values, missing properties...), as reported by <<_verifying_the_scenarios>>;
 * one of its scenarios has the name of a scenario written in Kotlin;
-* no factory of your tenant is currently running to verify it.
+* no factory of your tenant is currently running to verify it, or no factory could be started in time to verify it.
 
 The factories that run an uploaded scenario are the idle factories of your tenant able to build all its steps, that
 is having the plugins of these steps.
+When the factories are deployed on demand, the factories of the campaign only contain the runtime, without image of
+the scenario.
+
+=== Supported steps
+
+List the types of the steps that your uploaded scenarios can use, with the permission to write the scenarios:
+
+[source,shell]
+----
+curl https://<head>/api/scenarios/declarations/step-types \
+  -H "X-Tenant: <tenant>" -H "Authorization: Bearer <token>"
+----
+
+The head answers with the sorted array of the types, for example `["delay","http","returns","verify"]`. They are the
+steps of the idle factories of your tenant, or, when the factories are deployed on demand, the ones of their runtime
+image, refreshed when the image changes and at least once a day.
 
 === Versions
 
