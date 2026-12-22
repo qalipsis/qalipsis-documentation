@@ -18,6 +18,8 @@ Each row shows:
 
 The search input filters the scenarios by name.
 
+image::gui/scenarios-list.png[Scenario list,align=center]
+
 == Writing a declarative scenario [.badge.commercial]## ##[.badge.cloud]## ##
 
 The actions below require the permission to write the scenarios (`write:scenario`).
@@ -47,6 +49,8 @@ The head verifies it on a factory, and the status of the verification is display
 * When the scenario is valid, it is saved and you come back to the list.
 * When the scenario is invalid, nothing is saved: the errors are underlined in the document and listed below the
   editor. Click the position of an error to move the cursor there.
+
+image::gui/scenario-editor.png[Scenario editor with an invalid scenario,align=center]
 
 == Configuring a scenario in a campaign
 
