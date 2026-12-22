@@ -61,8 +61,16 @@ whether it is written in Kotlin or in YAML / JSON.
 
 * Each property shows its type and description; its default value is used when you leave the field empty.
 * A property without default value is required: the campaign cannot start until it has a value.
-* The values are checked against the type of the property: integer, decimal or boolean.
+* The values are checked against the type of the property while you type.
 * A duration is set like the durations of the load stages: a positive number and a unit (ms, sec, min or hr).
+
+[NOTE]
+====
+In the xref:automation-ci-cd/rest-api.adoc#_triggering_a_campaign_to_start[REST API], the values of the properties are
+passed as text, in the format of their type: an integer such as `100`, a decimal such as `0.5`, `true` or `false`, and a
+duration such as `500ms`, `10s` or `PT1M`. The GUI spares you these formats and validates the values before the
+campaign starts.
+====
 * The xref:develop-scenarios/declarative-scenarios.adoc#_secrets[secrets] are listed for information only: their values
   are provided to QALIPSIS apart from the campaigns, and are never displayed.
 * Click **Add parameter** to set a value for a property the scenario does not declare, with its key: the value is passed
