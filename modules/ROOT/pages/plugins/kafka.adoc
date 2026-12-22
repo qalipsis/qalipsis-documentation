@@ -20,7 +20,7 @@ Steps in YAML and JSON::
 Client library::
 Apache Kafka Client: refer to https://kafka.apache.org/documentation/#api[Kafka API].
 
-An example scenario that uses a combination of the Kafka `consume` and `produce` steps is provided on https://github.com/qalipsis/qalipsis-examples/tree/master/kafka[GitHub].
+Example scenarios combining the Kafka steps are provided on GitHub, https://github.com/qalipsis/qalipsis-examples/tree/main/kafka/src/main/kotlin[in Kotlin, window=_blank] and https://github.com/qalipsis/qalipsis-examples/tree/main/kafka/scenarios[in YAML, window=_blank].
 
 Each step below is described with its configuration, its output and its examples, in YAML or JSON and in Kotlin side by side. In a xref:develop-scenarios/declarative-scenarios.adoc[declarative scenario], the options are written as properties, whose values can be xref:develop-scenarios/declarative-scenarios.adoc#_expressions[expressions]. Select your format once in any example, and it applies to all of them.
 

@@ -24,6 +24,8 @@ Steps in YAML and JSON::
 Client library::
 R2DBC SPI with `r2dbc-pool` and the vendor drivers for PostgreSQL, MariaDB, MySQL, Microsoft SQL Server and Oracle Database.
 
+Example scenarios combining the SQL steps are provided on GitHub, https://github.com/qalipsis/qalipsis-examples/tree/main/sql/src/main/kotlin[in Kotlin, window=_blank] and https://github.com/qalipsis/qalipsis-examples/tree/main/sql/scenarios[in YAML, window=_blank].
+
 Each step below is described with its configuration, its output and its examples, in YAML or JSON and in Kotlin side by side. In a xref:develop-scenarios/declarative-scenarios.adoc[declarative scenario], the options are written as properties, whose values can be xref:develop-scenarios/declarative-scenarios.adoc#_expressions[expressions]. Select your format once in any example, and it applies to all of them.
 
 The defaults of the plugin are written once in the scenario and apply to the following steps, which can still override them. They are described in the <<_sql_defaults,SQL defaults>>.

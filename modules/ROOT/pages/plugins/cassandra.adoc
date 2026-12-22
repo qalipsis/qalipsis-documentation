@@ -26,7 +26,7 @@ Each step below is described with its configuration, its output and its examples
 
 The defaults of the plugin are written once in the scenario and apply to the following steps, which can still override them. They are described in the <<_cassandra_defaults,Cassandra defaults>>.
 
-Example scenarios using a combination of the Cassandra steps are provided on https://github.com/qalipsis/qalipsis-examples/tree/master/cassandra[GitHub].
+Example scenarios combining the Cassandra steps are provided on GitHub, https://github.com/qalipsis/qalipsis-examples/tree/main/cassandra/src/main/kotlin[in Kotlin, window=_blank] and https://github.com/qalipsis/qalipsis-examples/tree/main/cassandra/scenarios[in YAML, window=_blank].
 
 == Supported steps
 
