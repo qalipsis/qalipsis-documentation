@@ -1,29 +1,57 @@
 = Amendable installations
 
-The purpose of an amendable installation is to allow you to add scenarios to the installation without having to rebuild a new installation archive after each change.
+An amendable installation is an installation of QALIPSIS to which you add scenarios, or new versions of them, without rebuilding and redistributing the whole installation after each change.
 
-As a prerequisite, you need to install QALIPSIS as described in the <<Transient installations,`transient`>>, <<Standalone Installations,`standalone`>> or <<Cluster Installations,`cluster`>> installation sections. 
+QALIPSIS loads every JAR file of its `lib` folder (`/app/libs` in the Docker images) at startup, and runs all the scenarios it finds in them.
+Adding a scenario is therefore a matter of copying its JAR file and its dependencies into that folder, then restarting QALIPSIS.
 
-Note: When packaging an installation, you do not need to create a scenario for the project. An "empty" installation is a valid installation. Executing QALIPSIS on an "empty" installation will return an exit code different from 0 and a `no scenario found` warning.
+== Prepare the installation
 
-When your QALIPSIS installation is complete:
+Create the installation once, from a QALIPSIS project assembled as a xref:up-and-running/execute-qalipsis.adoc#_start_qalipsis_from_the_distribution_archive[distribution archive] (Gradle task `distZip`) or as a xref:up-and-running/build-containers.adoc[Docker image].
+The project can contain scenarios, or none at all: it then only provides QALIPSIS, its plugins and the configuration of the installation.
 
-. Create a new QALIPSIS project using the QALIPSIS Gradle plugin.
-. Create a scenario in your project. 
-. Add implementation or runtime dependencies to your Gradle project, as you would with any Gradle project.
-. Execute the task `package-scenario` on your Gradle module, which will assemble your project and create a ZIP file:
+Decompress the archive on the machine where QALIPSIS runs. The installation contains:
+
+* `bin`: the start scripts;
+* `lib`: the JAR files of QALIPSIS, of the plugins and of the scenarios;
+* `config`: the configuration files.
+
+== Add scenarios
+
+. In the project of your scenarios, use the same version of QALIPSIS as the installation, and declare the plugins and the libraries the scenarios need, as for any QALIPSIS project.
+. Execute the Gradle task `installDist`.
+It creates the folder `build/install/<your-project>/lib`, which contains the JAR file of your project and all its dependencies, QALIPSIS included.
+. Copy the JAR files of that folder into the `lib` folder of the installation, without overwriting the files already there:
 +
-`build/scenario/qalipsis-scenario-your-project-name.zip`
+[source,shell]
+----
+cp -n build/install/<your-project>/lib/*.jar <installation>/lib/
+----
 +
-This archive contains your scenario and all the non-QALIPSIS dependencies you have manually added to your Gradle project.
-. Copy and paste the archive to a folder with an existing installation of QALIPSIS transient, standalone or factory of a cluster.
-. Extract the compressed files: `unzip qalipsis-scenario-your-project-name.zip`.
-. Copy each file in the expanded folder into the folder with scenarios of your existing installation.
-. If it is still running, restart QALIPSIS to load the new scenarios.
+To deploy a new version of your scenarios, first delete the former JAR file of your project from the `lib` folder of the installation.
+. If QALIPSIS is running, restart it to load the new scenarios.
 
-:warning: 
-WARNING
+The scenarios of all the projects copied into the installation are then available. Use the xref:up-and-running/execute-qalipsis.adoc#_scenario_selection_standalone_and_factory_only[scenario selection] to run only some of them.
 
-Different scenarios might require different dependencies; pay attention to the conflict of versions when you overwrite existing files in an existing installation. 
+In a cluster, add the scenarios to every factory that has to execute them. The head does not need them.
 
-To avoid conflicts, use the same versions of dependencies across all scenarios/projects deployed in the same installation.
+== Amend a Docker image
+
+The same approach applies to the Docker images of QALIPSIS. Build a new image from yours, with the files of the `lib` folder created by `installDist`:
+
+[source,dockerfile]
+----
+FROM <your-qalipsis-image>:<tag>
+
+COPY build/install/<your-project>/lib/ /app/libs/
+----
+
+Unlike `cp -n`, `COPY` overwrites the files that already exist in the image: make sure that the QALIPSIS version and the versions of the shared libraries are the same in both projects.
+
+[WARNING]
+====
+Different projects can depend on different versions of the same library.
+When the files have different names, for example `my-library-1.2.jar` and `my-library-1.3.jar`, both end up in the `lib` folder and the version used at runtime is not predictable.
+
+Use the same versions of the dependencies across all the projects deployed in the same installation, and remove the outdated files from the `lib` folder.
+====

@@ -67,7 +67,7 @@ a|Settings that define the pace that minions are injected into the system. QALIP
 a|The overall strategy for QALIPSIS installation within different environments.
 
 * Clusters: Deploying QALIPSIS across multiple locations.
-* Amendable: Installing QALIPSIS on existing infrastructures or platforms.
+* Amendable installation: An installation of QALIPSIS to which scenarios are added without rebuilding it, see xref:up-and-running/amendable.adoc[Amendable installations].
 * Containers: Using Docker (or similar) container technology to package and run QALIPSIS.
 
 |Load-injected tree

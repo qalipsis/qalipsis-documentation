@@ -11,6 +11,7 @@
 * xref:up-and-running/up-and-running.adoc[QALIPSIS up and running]
 ** xref:up-and-running/choose-deployment-mode.adoc[]
 ** xref:up-and-running/build-containers.adoc[]
+** xref:up-and-running/amendable.adoc[]
 ** Advanced execution modes
 *** xref:up-and-running/advanced-deployment-modes/cluster.adoc[]
 *** xref:up-and-running/advanced-deployment-modes/embedded.adoc[]
@@ -68,6 +69,3 @@
 
 // * https://qalipsis.io/docs/api[REST API specifications, window=_blank]
 * xref:glossary.adoc[]
-// * xref:faq.adoc[]
-// * xref:architecture.adoc[]
-// * xref:troubleshooting.adoc[]

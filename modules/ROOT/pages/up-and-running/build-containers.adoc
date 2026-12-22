@@ -16,14 +16,17 @@ Four images are available on the Docker hub free to all QALIPSIS users:
 == Prepare the images
 While the images available on the Docker hub are ready to use, empty standalone and factory images cannot do much for you.
 
-You can add your own scenarios and dependencies as prepared for an <<Amendable installations,Amendable installation>> with the following Docker file:
+You can add your own scenarios and dependencies as for an xref:up-and-running/amendable.adoc[amendable installation], with the following Docker file:
 
-[example,kotlin, linenumbers]
+[source,dockerfile]
 ----
-from qalipsis-oss:latest
+FROM qalipsis-oss:latest
 
-ADD build/scenario/qalipsis-scenario-your-project-name.zip /opt/qalipsis
+COPY build/install/<your-project>/lib/ /app/libs/
 ----
+
+The folder `build/install/<your-project>/lib` is created by the Gradle task `installDist` of your project.
+
 == Where can you use the images?
 All of the images are tested to run as https://www.docker.com/[Docker], https://kubernetes.io/[Kubernetes] or https://www.redhat.com/en/technologies/cloud-computing/openshift[OpenShift] containers and can be configured with additional program arguments or a mounted configuration file.
 
