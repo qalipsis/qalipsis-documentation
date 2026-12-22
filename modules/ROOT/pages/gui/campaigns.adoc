@@ -32,17 +32,41 @@ Each scenario configuration includes:
 
 * **Load stages** — successive periods of load during the scenario execution, each defining the ramp-up - period of the stage when all the minions are  linearly started - and how long the stage runs before the next one begins - or the execution ends.
 * **Zone distribution** — the percentage of minions spread across the different zones.
-* **Configuration** — the values of the properties of the scenario, see
-  xref:gui/scenarios.adoc#_configuring_a_scenario_in_a_campaign[Configuring a scenario in a campaign].
+* **Configuration** — the values of the properties of the scenario, see <<_configuration_of_the_scenarios>>.
 
 A chart visualizes the load stages over time for the scenario, so you can see how the load changes throughout the execution.
 
 image::gui/campaign-new.png[New campaign wizard,align=center]
 
-Further down, the **Configuration** section sets the values of the properties declared by the scenario, and of other
-properties it reads.
+[#_configuration_of_the_scenarios]
+=== Configuration of the scenarios
+
+Further down, the configuration of each scenario contains a **Configuration** section, built from the
+xref:develop-scenarios/declarative-scenarios.adoc#_declaring_the_properties[properties declared by the scenario],
+whether it is written in Kotlin or in YAML / JSON, and sets the values of other properties the scenario reads.
 
 image::gui/campaign-new-configuration.png[New campaign wizard - Configuration of the scenario,align=center]
+
+* Each property shows its type and description; its default value is used when you leave the field empty.
+* A property without default value is required: the campaign cannot start until it has a value.
+* The values are checked against the type of the property while you type.
+* A duration is set like the durations of the load stages: a positive number and a unit (ms, sec, min or hr).
+* The xref:develop-scenarios/declarative-scenarios.adoc#_secrets[secrets] are listed for information only: their values
+  are provided to QALIPSIS apart from the campaigns, and are never displayed.
+* Click **Add parameter** to set a value for a property the scenario does not declare, with its key: the value is passed
+  as a string. A key declared by the scenario, or already added, is refused.
+
+image::gui/scenario-configuration.png[Configuration of a scenario,align=center,width=600]
+
+[NOTE]
+====
+In the xref:automation-ci-cd/rest-api.adoc#_triggering_a_campaign_to_start[REST API], the values of the properties are
+passed as text, in the format of their type: an integer such as `100`, a decimal such as `0.5`, `true` or `false`, and a
+duration such as `500ms`, `10s` or `PT1M`. The GUI spares you these formats and validates the values before the
+campaign starts.
+====
+
+=== Validation and campaign options
 
 The wizard validates values against the platform limits returned by the platform configuration.
 Attempting to submit an invalid configuration keeps the user on the wizard and highlights the offending fields.
