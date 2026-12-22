@@ -39,6 +39,11 @@ A chart visualizes the load stages over time for the scenario, so you can see ho
 
 image::gui/campaign-new.png[New campaign wizard,align=center]
 
+Further down, the **Configuration** section sets the values of the properties declared by the scenario, and of other
+properties it reads.
+
+image::gui/campaign-new-configuration.png[New campaign wizard - Configuration of the scenario,align=center]
+
 The wizard validates values against the platform limits returned by the platform configuration.
 Attempting to submit an invalid configuration keeps the user on the wizard and highlights the offending fields.
 
