@@ -17,3 +17,9 @@ The scenarios are written either in Kotlin, or in YAML or JSON files. All the ex
 If you are looking for plugin specific operators, please consult the xref:plugins/plugins.adoc[dedicated section].
 
 For complete scenarios using the DSL and the plugins, see the https://github.com/qalipsis/qalipsis-examples[examples repository on GitHub, window=_blank].
+
+== Writing the scenarios in the GUI [.badge.commercial]## ##[.badge.cloud]## ##
+
+With the commercial edition and QALIPSIS Cloud, you can write the declarative scenarios directly in the web GUI, in an
+editor that completes, documents and validates the steps supported by the factories of your tenant, then save them to
+QALIPSIS without building nor deploying anything. See xref:gui/scenarios.adoc[Scenarios in the GUI].
