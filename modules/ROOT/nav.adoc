@@ -7,6 +7,7 @@
 ** xref:get-started/bootstrap.adoc[]
 ** xref:get-started/gradle-plugin.adoc[]
 ** xref:get-started/cloud-quickstart.adoc[Quickstart with QALIPSIS Cloud]
+** https://github.com/qalipsis/qalipsis-examples[Examples on GitHub, window=_blank]
 
 * xref:up-and-running/up-and-running.adoc[QALIPSIS up and running]
 ** xref:up-and-running/choose-deployment-mode.adoc[]

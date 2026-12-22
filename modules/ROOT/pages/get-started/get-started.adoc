@@ -5,5 +5,7 @@ It is designed to be easy to use, but to address very complex use cases. Therefo
 
 This section will help you to get started with QALIPSIS, with concrete examples xref:tutorials/quickstart-testing-rest-api.adoc[to test a REST API] and fundamental information to develop your own project using the xref:get-started/bootstrap.adoc[bootstrap template] and xref:get-started/gradle-plugin.adoc[Gradle plugin for QALIPSIS].
 
+Ready-to-run scenarios for many technologies are available in the https://github.com/qalipsis/qalipsis-examples[examples repository on GitHub, window=_blank].
+
 If you use QALIPSIS Cloud, follow the xref:get-started/cloud-quickstart.adoc[Cloud quickstart] to publish your first scenarios to your organization in a few minutes.
 
