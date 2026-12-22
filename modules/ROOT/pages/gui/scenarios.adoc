@@ -57,9 +57,11 @@ whether it is written in Kotlin or in YAML / JSON.
 
 * Each property shows its type and description; its default value is used when you leave the field empty.
 * A property without default value is required: the campaign cannot start until it has a value.
-* The values are checked against the type of the property (integer, decimal, boolean or duration such as `500ms`,
-  `10s` or `PT1M`).
+* The values are checked against the type of the property: integer, decimal or boolean.
+* A duration is set like the durations of the load stages: a positive number and a unit (ms, sec, min or hr).
 * The xref:develop-scenarios/declarative-scenarios.adoc#_secrets[secrets] are listed for information only: their values
   are provided to QALIPSIS apart from the campaigns, and are never displayed.
 * Click **Add parameter** to set a value for a property the scenario does not declare, with its key: the value is passed
   as a string. A key declared by the scenario, or already added, is refused.
+
+image::gui/scenario-configuration.png[Configuration of a scenario,align=center,width=600]
