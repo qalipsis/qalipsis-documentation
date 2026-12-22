@@ -1,0 +1,63 @@
+= Scenarios
+
+With the commercial edition and QALIPSIS Cloud, the **Scenarios** screen lists the scenarios available in your tenant,
+and lets you write, edit and delete the xref:develop-scenarios/declarative-scenarios.adoc[declarative scenarios]
+(YAML or JSON) directly in the browser, without building nor deploying anything.
+
+The configuration of the scenarios in a campaign is available in all the editions: see
+<<_configuring_a_scenario_in_a_campaign>>.
+
+== Scenario list [.badge.commercial]## ##[.badge.cloud]## ##
+
+Each row shows:
+
+* **Scenario** — the name of the scenario.
+* **Source** — `Kotlin` for a scenario compiled into the factories, `YAML / JSON` for a declarative scenario.
+* **Version** — the version of the scenario.
+* **Description** — the description of the scenario.
+
+The search input filters the scenarios by name.
+
+== Writing a declarative scenario [.badge.commercial]## ##[.badge.cloud]## ##
+
+The actions below require the permission to write the scenarios (`write:scenario`).
+
+Click **New scenario** to open the editor with a minimal scenario to complete, or the pencil of a `YAML / JSON` scenario
+to edit it. The trash can deletes all the versions of the scenario; the campaigns already running are not affected.
+The scenarios written in Kotlin can neither be edited nor deleted from the GUI.
+
+The editor assists you with the steps that the factories of your tenant support, that is the steps of the plugins they
+contain:
+
+* **Completion** — press kbd:[Ctrl+Space] to list the steps and the options available at the cursor position.
+* **Documentation** — hover a step or an option to read its description.
+* **Validation** — the syntax errors and the values not matching the expected structure are underlined while you type.
+  The scenario cannot be saved while its YAML or JSON syntax is invalid.
+
+[NOTE]
+====
+The assistance is computed by a factory of your tenant. When the factories are deployed on demand for each campaign,
+as in QALIPSIS Cloud, the first opening of the editor can take up to a few minutes; you can write meanwhile. If no
+factory is available, the editor works without assistance.
+====
+
+Click **Save** to xref:develop-scenarios/declarative-scenarios.adoc#_uploading_the_scenarios[upload the scenario].
+The head verifies it on a factory, and the status of the verification is displayed beside the button:
+
+* When the scenario is valid, it is saved and you come back to the list.
+* When the scenario is invalid, nothing is saved: the errors are underlined in the document and listed below the
+  editor. Click the position of an error to move the cursor there.
+
+== Configuring a scenario in a campaign
+
+When you xref:gui/campaigns.adoc#_creating_a_campaign[create a campaign], the configuration of each scenario contains a
+**Configuration** section, built from the
+xref:develop-scenarios/declarative-scenarios.adoc#_declaring_the_properties[properties declared by the scenario],
+whether it is written in Kotlin or in YAML / JSON.
+
+* Each property shows its type and description; its default value is used when you leave the field empty.
+* A property without default value is required: the campaign cannot start until it has a value.
+* The values are checked against the type of the property (integer, decimal, boolean or duration such as `500ms`,
+  `10s` or `PT1M`).
+* The xref:develop-scenarios/declarative-scenarios.adoc#_secrets[secrets] are listed for information only: their values
+  are provided to QALIPSIS apart from the campaigns, and are never displayed.
