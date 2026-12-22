@@ -7,9 +7,13 @@ New members join a tenant through an invitation sent by email.
 == Invite users
 
 . Open **Settings > Users** and click **Invite users**.
++
+image::gui/users-list.png[Users of the tenant,align=center]
 . In the **User invitation** drawer, enter the email address of each person to invite.
 . Click **Add details** to choose the roles of the invitees. Only the roles you can assign yourself are offered.
 . Click **Send invitation**.
++
+image::gui/users-invitation.png[User invitation,align=center]
 
 Each invitee receives an email with a personal link to join the tenant.
 The link is valid for a limited time, 48 hours by default, and can be used only once.
