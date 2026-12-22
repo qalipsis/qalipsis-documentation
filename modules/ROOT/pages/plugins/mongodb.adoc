@@ -20,7 +20,7 @@ Steps in YAML and JSON::
 Client library::
 MongoDB Reactive Streams Driver: refer to https://www.mongodb.com/docs/drivers/reactive-streams/[MongoDB Java Reactive Streams].
 
-Example scenarios combining the MongoDB steps are provided on https://github.com/qalipsis/qalipsis-examples/tree/master/mongodb[GitHub].
+Example scenarios combining the MongoDB steps are provided on GitHub, https://github.com/qalipsis/qalipsis-examples/tree/main/mongodb/src/main/kotlin[in Kotlin, window=_blank] and https://github.com/qalipsis/qalipsis-examples/tree/main/mongodb/scenarios[in YAML, window=_blank].
 
 Each step below is described with its configuration, its output and its examples, in YAML or JSON and in Kotlin side by side. In a xref:develop-scenarios/declarative-scenarios.adoc[declarative scenario], the options are written as properties, whose values can be xref:develop-scenarios/declarative-scenarios.adoc#_expressions[expressions]. Select your format once in any example, and it applies to all of them.
 

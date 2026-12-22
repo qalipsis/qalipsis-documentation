@@ -70,6 +70,8 @@ fun checkout() {
 
 The same structure can be written in JSON, in a file with the extension `json`.
 
+The https://github.com/qalipsis/qalipsis-examples[examples repository, window=_blank] contains the YAML version of most of its scenarios, next to the Kotlin one: see the folder `scenarios` of each example, for example https://github.com/qalipsis/qalipsis-examples/tree/main/kafka/scenarios[kafka, window=_blank].
+
 == Where to store the files
 
 * In the folder `scenarios` of the resources of your project, for example `src/main/resources/scenarios/checkout.yaml`. The files are then packaged with the project, and the ones with the extension `yaml`, `yml` or `json` are loaded automatically, including the ones of the sub-folders.
