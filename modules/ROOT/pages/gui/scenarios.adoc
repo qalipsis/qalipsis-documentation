@@ -61,3 +61,5 @@ whether it is written in Kotlin or in YAML / JSON.
   `10s` or `PT1M`).
 * The xref:develop-scenarios/declarative-scenarios.adoc#_secrets[secrets] are listed for information only: their values
   are provided to QALIPSIS apart from the campaigns, and are never displayed.
+* Click **Add parameter** to set a value for a property the scenario does not declare, with its key: the value is passed
+  as a string. A key declared by the scenario, or already added, is refused.
