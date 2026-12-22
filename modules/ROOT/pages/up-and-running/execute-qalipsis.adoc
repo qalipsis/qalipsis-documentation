@@ -142,7 +142,8 @@ The value is a comma-separated list of an exact value of a scenario, a pattern o
 
 Using this option will only make QALIPSIS use the specified scenarios, ignoring all other scenarios present in the executable.
 
-=== Scenario files (Standalone and factory only)
+[#_scenario_files_standalone_and_factory_only]
+=== Scenario files (Standalone, factory and commercial head)
 
 xref:develop-scenarios/declarative-scenarios.adoc[Declarative scenarios] can be loaded from files that are not packaged in the executable, with the option `--scenario-file` or `-f`:
 
@@ -191,10 +192,31 @@ Both options can also be set in the xref:up-and-running/configuration/provide-co
 | Loads the scenarios packaged in the executable. `false` is equivalent to `--scenario-file-only`.
 |===
 
-[NOTE]
-====
-In a cluster, pass these options to the factories. The head does not load any scenario and refuses to start with them.
-====
+In a cluster, pass these options to the factories. The head does not run any scenario and refuses to start with
+`--scenario-file-only`.
+
+[#_scenario_files_given_to_the_head]
+==== Scenario files given to the head [.badge.commercial]## ##
+
+With the commercial edition, the head also accepts the option `--scenario-file` or `-f`, and the property
+`scenarios.descriptors.paths`. Once started, it uploads the files for the default tenant, as
+xref:develop-scenarios/declarative-scenarios.adoc#_uploading_the_scenarios[an upload] does, and sends their scenarios
+to the factories with each campaign that runs them:
+
+[source,shell]
+----
+java -jar my-project-qalipsis.jar head -f /scenarios
+----
+
+* A file whose content did not change since its last upload creates no new version: you can restart the head with the
+same files.
+* The head waits for a factory of the default tenant to verify the files, up to 5 minutes by default (configuration
+`scenario.declaration.startup-factory-timeout` of the head). When the factories are deployed on demand, it starts one
+for the verification instead.
+* When a file does not exist or is not valid, or when no factory is available in time, the head logs the errors, with
+their line and column in the file, and stops with the exit code `103`. The files uploaded before it remain saved.
+
+The head of the open-source edition ignores these files and logs a warning.
 
 === Validation of the scenarios (Standalone only)
 
