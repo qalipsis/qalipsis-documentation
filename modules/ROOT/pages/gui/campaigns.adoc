@@ -32,6 +32,8 @@ Each scenario configuration includes:
 
 * **Load stages** — successive periods of load during the scenario execution, each defining the ramp-up - period of the stage when all the minions are  linearly started - and how long the stage runs before the next one begins - or the execution ends.
 * **Zone distribution** — the percentage of minions spread across the different zones.
+* **Configuration** — the values of the properties of the scenario, see
+  xref:gui/scenarios.adoc#_configuring_a_scenario_in_a_campaign[Configuring a scenario in a campaign].
 
 A chart visualizes the load stages over time for the scenario, so you can see how the load changes throughout the execution.
 
