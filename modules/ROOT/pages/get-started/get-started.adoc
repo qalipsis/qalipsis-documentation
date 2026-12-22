@@ -9,5 +9,5 @@ This section will help you to get started with QALIPSIS, with concrete examples 
 
 Ready-to-run scenarios for many technologies are available in the https://github.com/qalipsis/qalipsis-examples[examples repository on GitHub, window=_blank].
 
-If you use QALIPSIS Cloud, follow the xref:get-started/cloud-quickstart.adoc[Cloud quickstart] to publish your first scenarios to your organization in a few minutes.
+If you use QALIPSIS Cloud, follow the xref:get-started/cloud-quickstart.adoc[Cloud quickstart] to write and run your first scenario from your browser in a few minutes, without installing anything.
 

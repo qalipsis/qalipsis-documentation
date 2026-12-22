@@ -61,6 +61,117 @@ qalipsis.cloud.registry.token=<your-api-token>
 qalipsis.cloud.api.url=https://app.qalipsis.io/api
 ----
 
+[#_publishing_scenarios_to_qalipsis_cloud]
+== Publishing scenarios to QALIPSIS Cloud [.badge.cloud]## ##
+
+The scenarios written in Kotlin are published to your organization in QALIPSIS Cloud with the cloud plugin. For the scenarios written in YAML or JSON, no build is needed: write them in the xref:gui/scenarios.adoc[scenario editor] or xref:develop-scenarios/declarative-scenarios.adoc#_uploading_the_scenarios[upload them], as shown in the xref:get-started/cloud-quickstart.adoc[Cloud quickstart].
+
+=== Create an API key
+
+Publishing to the Cloud requires an API token that authenticates your Gradle build.
+
+. Sign in to https://app.qalipsis.io/tokens[https://app.qalipsis.io/tokens, window=_blank].
+. Select your organization in the bottom left corner of the screen.
+. Click **Generate new key** and grant the permissions `read:scenario` and `write:scenario`.
+. Copy the key immediately.
+
+image::get-started/cloud-api-key.png[Creating an API key,align=center]
+
+[WARNING]
+====
+The token is shown only once at creation. Store it safely, as documented in the xref:automation-ci-cd/rest-api.adoc#_authentication[Authentication section] of the REST API reference. If you lose it, revoke it and create a new one.
+====
+
+=== Configure the token
+
+Set the token in the `gradle.properties` of your Gradle user home, outside of your project so that it is never committed: `~/.gradle/gradle.properties` on Linux and macOS, `%USERPROFILE%\.gradle\gradle.properties` on Windows (for example `C:\Users\<you>\.gradle\gradle.properties`).
+
+Run the command of your system, after replacing `<your-api-key>` with the token created above. It creates the folder if it does not exist and appends the property, with comments explaining it, at the end of the file. The file is created if needed, and its existing content is kept.
+
+.Linux and macOS
+[source,bash]
+----
+mkdir -p ~/.gradle
+cat >> ~/.gradle/gradle.properties <<'EOF'
+
+# QALIPSIS Cloud: API key of the Gradle plugin io.qalipsis.cloud, to deploy your scenarios.
+# Keep it secret and never commit it. Manage your keys on https://app.qalipsis.io/tokens
+qalipsis.cloud.registry.token=<your-api-key>
+EOF
+----
+
+.Windows (PowerShell)
+[source,powershell]
+----
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.gradle" | Out-Null
+Add-Content -Encoding ASCII -Path "$env:USERPROFILE\.gradle\gradle.properties" -Value @(
+  ''
+  '# QALIPSIS Cloud: API key of the Gradle plugin io.qalipsis.cloud, to deploy your scenarios.'
+  '# Keep it secret and never commit it. Manage your keys on https://app.qalipsis.io/tokens'
+  'qalipsis.cloud.registry.token=<your-api-key>'
+)
+----
+
+.Windows (Command Prompt): the `^` before `<` and `>` escape the placeholder; remove them with it
+[source,bat]
+----
+if not exist "%USERPROFILE%\.gradle" mkdir "%USERPROFILE%\.gradle"
+(
+echo.
+echo # QALIPSIS Cloud: API key of the Gradle plugin io.qalipsis.cloud, to deploy your scenarios.
+echo # Keep it secret and never commit it. Manage your keys on https://app.qalipsis.io/tokens
+echo qalipsis.cloud.registry.token=^<your-api-key^>
+) >> "%USERPROFILE%\.gradle\gradle.properties"
+----
+
+After a sign-up to the free trial, the welcome window of QALIPSIS Cloud, shown over the first page you see after logging in, gives the same commands, filled with the API key created for you once you display it.
+
+Then apply the <<_with_the_cloud_plugin,cloud plugin>>. Set the token first: the plugin cannot be applied without it.
+
+[NOTE]
+====
+Keep the token out of version control. Prefer a local `gradle.properties` in your Gradle user home or a Gradle execution option over committing it to your repository.
+====
+
+=== Document your scenarios
+
+Give each scenario a clear identity through the `@Scenario` annotation. Its `name`, `description` and `version` are what QALIPSIS Cloud displays in your organization, so document them accurately:
+
+[source,kotlin,linenumbers]
+----
+@Scenario(
+    name = "my-new-scenario",
+    description = "POSTs to httpbin.org and verifies the response",
+    version = "1.0"
+)
+----
+
+=== Publish your scenarios
+
+Run the publication task from your project directory:
+
+[source,bash]
+----
+./gradlew qalipsisPublish
+----
+
+The task packages the scenarios found on the classpath and uploads them to your organization in QALIPSIS Cloud.
+
+A couple of seconds later, the scenarios are available in the Cloud. To confirm, start the xref:gui/campaigns.adoc#_creating_a_campaign[new-campaign wizard] and check that they appear in the scenario selection, with the name, description and version defined in their `@Scenario` annotation.
+
+=== Manage published scenarios
+
+When the property `qalipsis.cloud.registry.list` is set to `true` (the default), each build lists the scenarios currently present in your organization and generates a dedicated deletion task per scenario, named `qalipsisCloudDeleteScenario<ScenarioName>` (the scenario name in camel case).
+
+To remove a scenario that is no longer relevant:
+
+[source,bash]
+----
+./gradlew qalipsisCloudDeleteScenarioMyNewScenario
+----
+
+Run `./gradlew tasks` to discover the exact task names generated for your scenarios.
+
 == Version Configuration
 The Gradle plugin includes a default QALIPSIS version; you can specify a different version in the appropriate build file.
 

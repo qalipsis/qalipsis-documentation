@@ -1,134 +1,80 @@
 = Quickstart with QALIPSIS Cloud [.badge.cloud]## ##
 
-This quickstart walks you through publishing your first scenarios to https://app.qalipsis.io[QALIPSIS Cloud, window=_blank], from an empty project to scenarios ready to run in your organization.
+This quickstart takes you from an empty organization in https://app.qalipsis.io[QALIPSIS Cloud, window=_blank] to the results of your first campaign, in a few minutes and from your browser only: no Java, no build and no API key.
 
 You will:
 
-. Create an API token in QALIPSIS Cloud.
-. Download and configure the bootstrap project.
-. Develop and document your scenarios.
-. Publish them with a single Gradle task.
-. Manage the published scenarios from your project.
+. Write a scenario in YAML in the scenario editor.
+. Run it in a campaign.
+. Read its results.
 
 == Prerequisites
 
 * A QALIPSIS Cloud account. Open https://qalipsis.io/pricing[https://qalipsis.io/pricing, window=_blank] to create a free account or subscribe.
-* Sign in at https://app.qalipsis.io[app.qalipsis.io, window=_blank].
-* Java 11 or later installed locally.
-* An IDE such as IntelliJ IDEA or https://code.visualstudio.com/download[Visual Studio Code, window=_blank] with extensions for https://marketplace.visualstudio.com/items?itemName=vscjava.vscode-java-pack[Java, window=_blank], https://marketplace.visualstudio.com/items?itemName=mathiasfrohlich.Kotlin[Kotlin, window=_blank] and https://marketplace.visualstudio.com/items?itemName=vscjava.vscode-gradle[Gradle, window=_blank] (recommended).
+* A web browser. Nothing has to be installed on your machine.
 
-== Create an API key
+Sign in at https://app.qalipsis.io[app.qalipsis.io, window=_blank] and select your organization in the bottom left corner of the screen.
 
-Publishing to the Cloud requires an API token that authenticates your Gradle build.
+== Write your scenario
 
-. Sign in to https://app.qalipsis.io/tokens[https://app.qalipsis.io/tokens, window=_blank].
-. Select your organization in the bottom left corner of the screen.
-. Click **Generate new key** and grant the permissions `read:scenario` and `write:scenario`.
-. Copy the key immediately.
+. Open the xref:gui/scenarios.adoc[Scenarios] screen and click **New scenario**.
+. Replace the content of the editor with the following scenario:
++
+[source,yaml]
+----
+qalipsis: 1
+scenario:
+  name: my-first-scenario # <1>
+  description: Sends GET requests to a web server and verifies the response
+  minionsCount: 10 # <2>
+  profile:
+    regular: { periodMs: 1000, minionsCountProLaunch: 1 }
+  configuration:
+    target.url: { default: https://httpbin.org, description: URL of the tested server } # <3>
+load: # <4>
+  - netty.http:
+      name: get-page
+      connect:
+        url: "{{ config('target.url') }}"
+      request: /get
+  - verify:
+      that: input.response.statusCode == 200
+      name: verify-status
+----
+<1> The name and the description identify the scenario in your organization.
+<2> 10 minions, one started every second: a small load, to start with.
+<3> A property of the scenario, whose value you can change for each campaign.
+<4> The steps executed by each minion: an HTTP request with the xref:plugins/netty.adoc[Netty plugin], then the verification of its status.
++
+While you type, the editor completes the steps and their options (press kbd:[Ctrl+Space]), shows their documentation when you hover them, and underlines the errors.
+. Click **Save**. QALIPSIS verifies the scenario on a factory of your organization, then saves it. The first verification can take a few minutes, the time to start the factory.
 
-image::get-started/cloud-api-key.png[Creating an API key,align=center]
+The scenario now appears in the list of the scenarios, with the source `YAML / JSON`.
 
 [WARNING]
 ====
-The token is shown only once at creation. Store it safely, as documented in the xref:automation-ci-cd/rest-api.adoc#_authentication[Authentication section] of the REST API reference. If you lose it, revoke it and create a new one.
+Only load-test systems that you own or are allowed to test. The default target of this example is a public test service: keep the load low, or set the URL of your own system when you start the campaign.
 ====
 
-== Download and configure the bootstrap
+== Run a campaign
 
-The bootstrap project ships preconfigured with the QALIPSIS Gradle plugins.
+. Open the xref:gui/campaigns.adoc[Campaigns] screen and click **New campaign**.
+. Give the campaign a name and select the scenario `my-first-scenario`.
+. Click the cog of the scenario to adjust the load if needed. In its **Configuration** section, set `target.url` to the URL of the server to test, or leave it empty to use `https://httpbin.org`.
+. Start the campaign.
 
-. Download and initialize the project as described in the xref:get-started/bootstrap.adoc[bootstrap section].
-. Set the token in the `gradle.properties` of your Gradle user home, outside of your project so that it is never committed: `~/.gradle/gradle.properties` on Linux and macOS, `%USERPROFILE%\.gradle\gradle.properties` on Windows (for example `C:\Users\<you>\.gradle\gradle.properties`).
-+
-Run the command of your system, after replacing `<your-api-key>` with the token created above. It creates the folder if it does not exist and appends the property, with comments explaining it, at the end of the file. The file is created if needed, and its existing content is kept.
-+
-.Linux and macOS
-[source,bash]
-----
-mkdir -p ~/.gradle
-cat >> ~/.gradle/gradle.properties <<'EOF'
+The campaign starts within a few minutes, the time to deploy the factories that execute it.
 
-# QALIPSIS Cloud: API key of the Gradle plugin io.qalipsis.cloud, to deploy your scenarios.
-# Keep it secret and never commit it. Manage your keys on https://app.qalipsis.io/tokens
-qalipsis.cloud.registry.token=<your-api-key>
-EOF
-----
-+
-.Windows (PowerShell)
-[source,powershell]
-----
-New-Item -ItemType Directory -Force "$env:USERPROFILE\.gradle" | Out-Null
-Add-Content -Encoding ASCII -Path "$env:USERPROFILE\.gradle\gradle.properties" -Value @(
-  ''
-  '# QALIPSIS Cloud: API key of the Gradle plugin io.qalipsis.cloud, to deploy your scenarios.'
-  '# Keep it secret and never commit it. Manage your keys on https://app.qalipsis.io/tokens'
-  'qalipsis.cloud.registry.token=<your-api-key>'
-)
-----
-+
-.Windows (Command Prompt): the `^` before `<` and `>` escape the placeholder; remove them with it
-[source,bat]
-----
-if not exist "%USERPROFILE%\.gradle" mkdir "%USERPROFILE%\.gradle"
-(
-echo.
-echo # QALIPSIS Cloud: API key of the Gradle plugin io.qalipsis.cloud, to deploy your scenarios.
-echo # Keep it secret and never commit it. Manage your keys on https://app.qalipsis.io/tokens
-echo qalipsis.cloud.registry.token=^<your-api-key^>
-) >> "%USERPROFILE%\.gradle\gradle.properties"
-----
-+
-After a sign-up to the free trial, the welcome window of QALIPSIS Cloud, shown over the first page you see after logging in, gives the same commands, filled with the API key created for you once you display it.
-. Apply the xref:get-started/gradle-plugin.adoc#_with_the_cloud_plugin[cloud plugin]. Set the token first: the plugin cannot be applied without it.
+== Read the results
 
-[NOTE]
-====
-Keep the token out of version control. Prefer a local `gradle.properties` in your Gradle user home or a Gradle execution option over committing it to your repository.
-====
+The details of the campaign show its progress live, then its result once it completes: the number of executions, successes and failures of each step, and the duration of the requests.
 
-== Develop your scenarios
-
-Develop your scenarios as described in the xref:develop-scenarios/develop-scenarios.adoc[develop scenarios] section.
-
-Give each scenario a clear identity through the `@Scenario` annotation. Its `name`, `description` and `version` are what QALIPSIS Cloud displays in your organization, so document them accurately:
-
-[source,kotlin,linenumbers]
-----
-@Scenario(
-    name = "my-new-scenario",
-    description = "POSTs to httpbin.org and verifies the response",
-    version = "1.0"
-)
-----
-
-== Publish your scenarios
-
-Run the publication task from your project directory:
-
-[source,bash]
-----
-./gradlew qalipsisPublish
-----
-
-The task packages the scenarios found on the classpath and uploads them to your organization in QALIPSIS Cloud.
-
-A couple of seconds later, the scenarios are available in the Cloud. To confirm, start the xref:gui/campaigns.adoc#_creating_a_campaign[new-campaign wizard] and check that they appear in the scenario selection, with the name, description and version defined in their `@Scenario` annotation.
-
-== Manage published scenarios
-
-When the property `qalipsis.cloud.registry.list` is set to `true` (the default), each build lists the scenarios currently present in your organization and generates a dedicated deletion task per scenario, named `qalipsisCloudDeleteScenario<ScenarioName>` (the scenario name in camel case).
-
-To remove a scenario that is no longer relevant:
-
-[source,bash]
-----
-./gradlew qalipsisCloudDeleteScenarioMyNewScenario
-----
-
-Run `./gradlew tasks` to discover the exact task names generated for your scenarios.
+To go further, define xref:gui/series.adoc[series] to chart the meters of your campaigns, and assemble them into xref:gui/reports.adoc[reports].
 
 == Next steps
 
-* Run a campaign against your scenarios from the xref:gui/campaigns.adoc[Campaigns] screen.
-* Define xref:gui/series.adoc[series] and assemble xref:gui/reports.adoc[reports] to visualize the results.
-* Trigger campaigns programmatically through the xref:automation-ci-cd/rest-api.adoc[REST API] or the xref:get-started/gradle-plugin.adoc#_cloud_campaign_execution[cloud campaign task].
+* Learn the structure of the xref:develop-scenarios/declarative-scenarios.adoc[declarative scenarios], their expressions, properties and secrets.
+* Explore the steps of the xref:plugins/plugins.adoc[plugins]: HTTP, Kafka, databases, message brokers and more.
+* Start from the https://github.com/qalipsis/qalipsis-examples[examples repository on GitHub, window=_blank], which contains the YAML version of most of its scenarios.
+* Upload your YAML files from your CI pipeline through the xref:develop-scenarios/declarative-scenarios.adoc#_uploading_the_scenarios[REST API].
+* Prefer Kotlin, or need code that YAML cannot express? Develop your scenarios in a Gradle project, and xref:get-started/gradle-plugin.adoc#_publishing_scenarios_to_qalipsis_cloud[publish them with the Gradle plugin].
