@@ -259,7 +259,6 @@ Gradle is available for the following QALIPSIS plugins:
 * apacheKafka
 * elasticsearch
 * graphite
-* http
 * influxDb
 * jackson
 * jms
@@ -267,12 +266,13 @@ Gradle is available for the following QALIPSIS plugins:
 * mail
 * mongoDb
 * netty
-* r2dbcJasync
 * rabbitMq
 * redisLettuce
 * slack
 * sql
 * timescaleDb
+
+The Apache HTTP and R2DBC Jasync plugins are not available anymore: use `netty()` and `sql()` instead.
 
 == Executing QALIPSIS
 === Default Execution

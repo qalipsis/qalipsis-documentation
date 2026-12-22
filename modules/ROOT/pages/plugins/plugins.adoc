@@ -301,9 +301,6 @@ Note: Before using a plugin, confirm that the related dependency has been added 
 |xref:plugins/graphite.adoc[Graphite plugin]
 |Connects QALIPSIS to https://github.com/graphite-project[Graphite] using the pickle or plaintext protocol.
 
-|xref:plugins/http.adoc[HTTP plugin]
-|Connects QALIPSIS to HTTP and HTTPS systems using https://hc.apache.org/index.html[Apache HttpComponents].
-
 |xref:plugins/influxdb.adoc[InfluxDB plugin]
 |Connects QALIPSIS to https://www.influxdata.com/[InfluxDB].
 
@@ -328,9 +325,6 @@ Note: Before using a plugin, confirm that the related dependency has been added 
 |xref:plugins/timescaledb.adoc[TimescaleDB plugin]
 |Connects QALIPSIS to https://timescaledb.com/[TimescaleDB].
 
-|xref:plugins/r2dbc-jasync.adoc[R2DBC Jasync plugin]
-|Connects QALIPSIS to https://mariadb.org/[MariaDB], https://www.mysql.com[MySQL] and https://www.postgresql.org/[PostgreSQL].
-
 |xref:plugins/rabbitmq.adoc[RabbitMQ plugin]
 |Connects QALIPSIS to https://www.rabbitmq.com/[RabbitMQ].
 
@@ -346,4 +340,11 @@ Note: Before using a plugin, confirm that the related dependency has been added 
 |xref:plugins/mail.adoc[Mail plugin]
 |Sends campaign notifications to a defined email address.
 |===
+
+[NOTE]
+====
+The Apache HTTP plugin and the R2DBC Jasync plugin are no longer available from QALIPSIS 0.19 on. Use the
+xref:plugins/netty.adoc[Netty plugin] to send HTTP requests, and the xref:plugins/sql.adoc[SQL plugin] for PostgreSQL,
+MariaDB and MySQL.
+====
 
