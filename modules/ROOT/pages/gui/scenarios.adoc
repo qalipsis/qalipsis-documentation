@@ -4,8 +4,8 @@ With the commercial edition and QALIPSIS Cloud, the **Scenarios** screen lists t
 and lets you write, edit and delete the xref:develop-scenarios/declarative-scenarios.adoc[declarative scenarios]
 (YAML or JSON) directly in the browser, without building nor deploying anything.
 
-The configuration of the scenarios in a campaign is available in all the editions: see
-<<_configuring_a_scenario_in_a_campaign>>.
+The values of the properties of a scenario are set when you
+xref:gui/campaigns.adoc#_configuration_of_the_scenarios[create a campaign].
 
 == Scenario list [.badge.commercial]## ##[.badge.cloud]## ##
 
@@ -51,29 +51,3 @@ The head verifies it on a factory, and the status of the verification is display
   editor. Click the position of an error to move the cursor there.
 
 image::gui/scenario-editor.png[Scenario editor with an invalid scenario,align=center]
-
-== Configuring a scenario in a campaign
-
-When you xref:gui/campaigns.adoc#_creating_a_campaign[create a campaign], the configuration of each scenario contains a
-**Configuration** section, built from the
-xref:develop-scenarios/declarative-scenarios.adoc#_declaring_the_properties[properties declared by the scenario],
-whether it is written in Kotlin or in YAML / JSON.
-
-* Each property shows its type and description; its default value is used when you leave the field empty.
-* A property without default value is required: the campaign cannot start until it has a value.
-* The values are checked against the type of the property while you type.
-* A duration is set like the durations of the load stages: a positive number and a unit (ms, sec, min or hr).
-
-[NOTE]
-====
-In the xref:automation-ci-cd/rest-api.adoc#_triggering_a_campaign_to_start[REST API], the values of the properties are
-passed as text, in the format of their type: an integer such as `100`, a decimal such as `0.5`, `true` or `false`, and a
-duration such as `500ms`, `10s` or `PT1M`. The GUI spares you these formats and validates the values before the
-campaign starts.
-====
-* The xref:develop-scenarios/declarative-scenarios.adoc#_secrets[secrets] are listed for information only: their values
-  are provided to QALIPSIS apart from the campaigns, and are never displayed.
-* Click **Add parameter** to set a value for a property the scenario does not declare, with its key: the value is passed
-  as a string. A key declared by the scenario, or already added, is refused.
-
-image::gui/scenario-configuration.png[Configuration of a scenario,align=center,width=600]
