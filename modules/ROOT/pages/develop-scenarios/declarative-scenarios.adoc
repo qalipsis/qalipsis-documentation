@@ -401,6 +401,13 @@ is having the plugins of these steps.
 When the factories are deployed on demand, the factories of the campaign only contain the runtime, without image of
 the scenario.
 
+=== Uploading at the start of the head
+
+With the commercial edition, the head can also upload the files given to it with the option `--scenario-file` or
+`-f` when it starts, for the default tenant. A file that did not change since its last upload is not uploaded again,
+and an invalid file stops the head. See
+xref:up-and-running/execute-qalipsis.adoc#_scenario_files_given_to_the_head[Scenario files given to the head].
+
 === Supported steps
 
 List the types of the steps that your uploaded scenarios can use, with the permission to write the scenarios:
