@@ -71,6 +71,11 @@ campaign starts.
 The wizard validates values against the platform limits returned by the platform configuration.
 Attempting to submit an invalid configuration keeps the user on the wizard and highlights the offending fields.
 
+A declarative scenario marked **Not verified** in the xref:gui/scenarios.adoc#_scenario_list[scenario list] is
+verified at the start of the campaign, with the values of its configuration. When it is invalid, the campaign fails
+before any minion starts, and its details show the errors, with their line and column in the scenario. See
+xref:develop-scenarios/declarative-scenarios.adoc#_scenarios_verified_at_their_first_campaign[Scenarios verified at their first campaign].
+
 Back to the campaign wizard, further configuration options are available by clicking the cog on the top-right corner:
 
 * A **timeout** — maximum allowed duration; the campaign is aborted if this is exceeded.

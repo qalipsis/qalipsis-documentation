@@ -7,12 +7,16 @@ and lets you write, edit and delete the xref:develop-scenarios/declarative-scena
 The values of the properties of a scenario are set when you
 xref:gui/campaigns.adoc#_configuration_of_the_scenarios[create a campaign].
 
+[#_scenario_list]
 == Scenario list [.badge.commercial]## ##[.badge.cloud]## ##
 
 Each row shows:
 
 * **Scenario** — the name of the scenario.
-* **Source** — `Kotlin` for a scenario compiled into the factories, `YAML / JSON` for a declarative scenario.
+* **Source** — `Kotlin` for a scenario compiled into the factories, `YAML / JSON` for a declarative scenario. A
+  declarative scenario not verified yet is marked **Not verified**: it is verified at the start of its first campaign,
+  with the values of the campaign, see
+  xref:develop-scenarios/declarative-scenarios.adoc#_scenarios_verified_at_their_first_campaign[Scenarios verified at their first campaign].
 * **Version** — the version of the scenario.
 * **Description** — the description of the scenario.
 
@@ -47,6 +51,9 @@ Click **Save** to xref:develop-scenarios/declarative-scenarios.adoc#_uploading_t
 The head verifies it on a factory, and the status of the verification is displayed beside the button:
 
 * When the scenario is valid, it is saved and you come back to the list.
+* When the scenario declares a property without default value or a secret, it cannot be verified before a campaign
+  gives the value: it is saved without verification, a warning tells you so, and you come back to the list, where it
+  is marked **Not verified**.
 * When the scenario is invalid, nothing is saved: the errors are underlined in the document and listed below the
   editor. Click the position of an error to move the cursor there.
 

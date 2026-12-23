@@ -387,14 +387,14 @@ The head answers with server-sent events, one for each step of the upload:
 | Event | Meaning
 | `RECEIVED` | The file was received.
 | `VALIDATING` | A factory is verifying the file.
-| `SAVED` | The scenarios are saved; the event contains their details (steps, minions, configuration properties).
+| `SAVED` | The scenarios are saved; the event contains their details (steps, minions, configuration properties) and, when they could not be verified yet, a `warning` (see <<_scenarios_verified_at_their_first_campaign>>).
 | `INVALID` | The file is refused; the event contains the errors, with their line and column in the file.
 |===
 
 A file is refused when:
 
 * it is empty or larger than the maximal size (1 MiB by default, see the configuration `scenario.declaration.max-size` of the head; in QALIPSIS Cloud, it depends on your plan);
-* it contains errors (unknown steps, invalid values, missing properties...), as reported by <<_verifying_the_scenarios>>;
+* it contains errors (unknown steps, invalid values...), as reported by <<_verifying_the_scenarios>>;
 * one of its scenarios has the name of a scenario written in Kotlin;
 * no factory of your tenant is currently running to verify it, or no factory could be started in time to verify it.
 
@@ -402,6 +402,21 @@ The factories that run an uploaded scenario are the idle factories of your tenan
 is having the plugins of these steps.
 When the factories are deployed on demand, the factories of the campaign only contain the runtime, without image of
 the scenario.
+
+[#_scenarios_verified_at_their_first_campaign]
+=== Scenarios verified at their first campaign
+
+A scenario that declares a property without default value, or a secret, cannot be verified before a campaign gives
+the value. Such a scenario is saved without verification: the event `SAVED` contains a `warning`, and the scenario is
+returned with `"verified": false`.
+
+At the start of its first campaign, the head verifies the scenario with the values of the campaign, on a factory of
+your tenant:
+
+* When the scenario is valid, the campaign runs, and the scenario is saved as verified with its steps; the next
+  campaigns do not verify it again.
+* When the scenario is invalid, the campaign fails before any minion starts, with the errors and their line and column
+  in the file.
 
 === Uploading at the start of the head
 
