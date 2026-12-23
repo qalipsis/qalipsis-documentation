@@ -17,6 +17,27 @@ Feedback on this release, including bugs and suggested enhancements, is welcome 
 
 All the public versions of QALIPSIS OSS are available on the https://mvnrepository.com/artifact/io.qalipsis/qalipsis-platform/versions[Maven central repository].
 
+=== v0.18.i — RELEASE-DATE
+
+==== Security
+
+- **Data series: names of the filters injected into the queries of TimescaleDB** — the name of a filter of a data
+  series was written unescaped into the SQL statements of the TimescaleDB plugin, for the events and the meters. A user
+  allowed to create data series and to read the time series could read the events and meters of other tenants, and
+  other tables of the database. The names of the filters are now passed as parameters of the statements, and the head
+  refuses the names containing quotes, backslashes, semicolons or control characters.
+- **Data series: filters escaping the restriction to the tenant in Graphite** — a filter whose value ended with a
+  backslash could end the Graphite query before the restriction to the tenant and campaigns, and return the events and
+  meters of other tenants. Such a filter is now refused.
+
+==== Upgrade notes
+
+- The queries of the existing data series are stored with them. After the upgrade, regenerate them once with
+  `PATCH /data-series/refresh-all` (permission to update the prepared queries of the data series), so that no stored
+  query keeps an injected filter.
+- A data series whose filter has a name containing quotes, backslashes, semicolons or control characters can no longer
+  be saved: rename the filter. With Graphite, a filter whose value ends with a backslash is refused.
+
 === v0.18.h — 2026-12-01
 
 ==== Highlights
