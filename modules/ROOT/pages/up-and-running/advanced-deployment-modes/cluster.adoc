@@ -103,6 +103,47 @@ QALIPSIS uses the Redis Lettuce client to access Redis. You can learn more about
 Do not forget to restart your QALIPSIS instances after making changes to the Redis configuration.
 ====
 
+=== Heads and Hazelcast
+
+A head started with the role `head` coordinates with the other heads of the cluster through an embedded
+https://hazelcast.com/[Hazelcast] member, which shares the schedules of the campaigns and the delayed operations of the
+running campaigns.
+
+When the cluster has a single head, as in a light cluster, start it with the environment `single-head`: the head then
+starts no Hazelcast member and opens no additional port.
+
+.Starting a single head
+```shell
+java -jar qalipsis.jar head --persistent -e single-head
+```
+
+When the cluster has several heads, configure their Hazelcast member:
+
+.Configuration of the Hazelcast members of the heads
+```yaml
+hazelcast:
+  cluster-name: 8f3c1e0b9a7d4c2e6f5a1b0c9d8e7f6a <1>
+  port: 5701 <2>
+  interfaces: <3>
+    - 10.0.12.*
+  discovery-strategy: TCP_IP_REDIS <4>
+```
+<1> Required. Name of the cluster, identical on all the heads. Hazelcast does not authenticate its members: the name is
+the only value a member needs to join the cluster, so choose a random value (for example generated with
+`openssl rand -hex 24`) and keep it secret.
+<2> Port of the Hazelcast member, 5701 by default.
+<3> Optional. Network interfaces the member binds to, as IP addresses or with wildcards. When not set, the member binds
+to all the interfaces.
+<4> Discovery of the other heads: `TCP_IP_REDIS` (default, through the Redis registry), `KUBERNETES`, `MULTICAST` or `AUTO`.
+
+The heads accept no Hazelcast client, only other members.
+
+[WARNING]
+====
+The Hazelcast port is internal to the heads. Restrict the network access so that only the other heads can reach it,
+for example with a firewall rule or a Kubernetes `NetworkPolicy`.
+====
+
 === Meters of a campaign running on several factories
 
 When a campaign runs on several factories, each factory records the meters of its own minions.

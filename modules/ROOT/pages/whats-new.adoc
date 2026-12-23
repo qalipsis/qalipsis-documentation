@@ -29,6 +29,11 @@ All the public versions of QALIPSIS OSS are available on the https://mvnreposito
 - **Data series: filters escaping the restriction to the tenant in Graphite** — a filter whose value ended with a
   backslash could end the Graphite query before the restriction to the tenant and campaigns, and return the events and
   meters of other tenants. Such a filter is now refused.
+- **Heads: unauthenticated access to the Hazelcast cluster** — a head running without the environment `single-head`
+  opened its Hazelcast port on all the network interfaces, with a fixed cluster name. Any host reaching the port could
+  read the keys of the scheduled campaigns of all tenants, start them early and have them deleted. The heads now refuse
+  Hazelcast clients, the cluster name has to be configured, Java deserialization is restricted, and a campaign is only
+  started by its schedule when it is scheduled and due.
 
 ==== Upgrade notes
 
@@ -37,6 +42,10 @@ All the public versions of QALIPSIS OSS are available on the https://mvnreposito
   query keeps an injected filter.
 - A data series whose filter has a name containing quotes, backslashes, semicolons or control characters can no longer
   be saved: rename the filter. With Graphite, a filter whose value ends with a backslash is refused.
+- A head running without the environment `single-head` now requires the property `hazelcast.cluster-name`, with the
+  same value on all the heads: choose a random value. A single head can instead be started with `-e single-head`,
+  and starts no Hazelcast member. The Hazelcast port (5701 by default) must only be reachable from the other heads.
+  See xref:up-and-running/advanced-deployment-modes/cluster.adoc#_heads_and_hazelcast[Heads and Hazelcast].
 
 === v0.18.h — 2026-12-01
 
