@@ -176,8 +176,9 @@ Plugins:
 
 ==== Versions
 
-QALIPSIS OSS 0.18.7; plugins: PLUGIN-VERSIONS (Elasticsearch, Graphite, InfluxDB, Jackson, Jakarta EE messaging, JMS,
-Kafka, MongoDB, Netty, Redis, TimescaleDB).
+QALIPSIS OSS 0.18.7; plugins: Elasticsearch 0.18.7, Graphite 0.18.7, HTTP 0.18.4, InfluxDB 0.18.7, Jackson 0.18.7,
+Jakarta EE messaging 0.18.3, JMS 0.18.3, Kafka 0.18.6, MongoDB 0.18.3, Netty 0.18.4, R2DBC Jasync 0.18.3, Redis 0.18.3,
+SQL 0.18.3, TimescaleDB 0.18.7.
 
 === v0.18.h — 2026-12-01
 
