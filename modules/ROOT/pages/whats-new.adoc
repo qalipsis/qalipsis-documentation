@@ -64,6 +64,15 @@ report. Upgrade as soon as possible.
 - **Meters easier to read** — in the web application and the HTML report, the meters are grouped by name and ordered
   by zone, and the charts show the size of the time-buckets actually applied, so that values of several zones are
   compared at a glance.
+- **Time series from Elasticsearch, InfluxDB and Graphite** — the head can now read the events and meters stored in
+  Elasticsearch, InfluxDB or Graphite, to display them in the charts and reports of the web application, as it did with
+  TimescaleDB. Keep the storage you already run. See xref:plugins/elasticsearch.adoc[Elasticsearch],
+  xref:plugins/influxdb.adoc[InfluxDB] and xref:plugins/graphite.adoc[Graphite].
+- **`jsonize` and `dejsonize`** — two new steps of the Jackson plugin convert each record to a JSON string, or a JSON
+  string or byte array to an object or a map, so that payloads are built and read without code of your own. See
+  xref:plugins/jackson.adoc[Jackson].
+- **Faster TimescaleDB on large tables** — the search of the event tags no longer exhausts the memory of TimescaleDB,
+  and the used storage and the filtered event names no longer time out on large tables.
 
 ==== Fixes
 
@@ -97,6 +106,25 @@ report. Upgrade as soon as possible.
 - The description typed on the New Report page was sometimes not saved, and the PDF download of a report sometimes
   never happened.
 - Navigating while the network was lost blanked the web application.
+
+Plugins:
+
+- Elasticsearch: the credentials were ignored when no proxy was configured, and the keys of some percentiles were
+  ambiguous (9.05 and 95 both written as `percentile_95`).
+- Elasticsearch: the meters exporter wrote the tags and the names of the meters unescaped into the JSON documents.
+- InfluxDB: the meters were written without timestamp, so their values were shifted by the publication delay and could
+  overwrite each other.
+- InfluxDB: after a restart of InfluxDB, every write failed with HTTP 401 until QALIPSIS was restarted.
+- InfluxDB: the special characters of the tags were not all escaped in the meters, and the spaces and commas of the
+  event tags were escaped twice.
+- InfluxDB: the GZIP compression of the connection was never enabled.
+- Graphite: the default URL of the poll step pointed to the port of InfluxDB.
+- Kafka: the events exporter ignored `events.export.kafka.min-level` and exported every event.
+- JMS: the producer did not close its connection and hid the send errors.
+- Jakarta EE messaging: the transacted sessions were never committed.
+- MongoDB: the poll step could miss documents sharing the value of the tie-breaker.
+- Netty: MQTT messages published with the QoS `EXACTLY_ONCE` did not reach the broker.
+- Redis: the streams consumer failed to create its group with the offset `LAST_CONSUMED`.
 
 ==== New configuration
 
@@ -135,11 +163,20 @@ report. Upgrade as soon as possible.
 - **`delay`:** a duration shorter than one millisecond is now refused, instead of adding no delay.
 - **Events exported as JSON:** durations are written as decimal seconds with nine decimals (`1.005000000`), and
   non-finite floats as strings, like the doubles. Adapt the consumers that parse these fields.
+- **Elasticsearch:** the keys of the percentiles with a zero right after the decimal separator change: 9.05 is written
+  `percentile_9_05` instead of `percentile_95`, 0.0001 `percentile_0_0001`. The other keys are unchanged. Adapt the
+  dashboards that read these keys.
+- **Kafka:** the events exporter now only exports the events of the level `events.export.kafka.min-level` (`INFO` by
+  default) and above. Lower the level to keep exporting all the events.
+- **JMS:** `metrics { }` of the consumer and producer steps is deprecated: it never had any effect. Enable the meters
+  with `monitoring { }`.
+- **Tags of the events:** TimescaleDB, Elasticsearch and InfluxDB only propose the tags of the events of the last
+  7 days; all of them, Graphite included, propose at most 100 values per tag.
 
 ==== Versions
 
-QALIPSIS OSS 0.18.7. The fixes of the filters in the TimescaleDB and Graphite plugins are released with the next
-versions of these plugins.
+QALIPSIS OSS 0.18.7; plugins: PLUGIN-VERSIONS (Elasticsearch, Graphite, InfluxDB, Jackson, Jakarta EE messaging, JMS,
+Kafka, MongoDB, Netty, Redis, TimescaleDB).
 
 === v0.18.h — 2026-12-01
 
