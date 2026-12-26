@@ -17,9 +17,13 @@ Feedback on this release, including bugs and suggested enhancements, is welcome 
 
 All the public versions of QALIPSIS OSS are available on the https://mvnrepository.com/artifact/io.qalipsis/qalipsis-platform/versions[Maven central repository].
 
-=== v0.18.i — RELEASE-DATE
+=== v0.18.i — 2026-12-26
 
 ==== Security
+
+This version closes the vulnerabilities reported by https://github.com/kta1kri[kta1kri, window="_blank"], who
+described each of them with a precise analysis and a reproduction. Thank you very much for this careful and responsible
+report. Upgrade as soon as possible.
 
 - **Data series: names of the filters injected into the queries of TimescaleDB** — the name of a filter of a data
   series was written unescaped into the SQL statements of the TimescaleDB plugin, for the events and the meters. A user
@@ -29,23 +33,113 @@ All the public versions of QALIPSIS OSS are available on the https://mvnreposito
 - **Data series: filters escaping the restriction to the tenant in Graphite** — a filter whose value ended with a
   backslash could end the Graphite query before the restriction to the tenant and campaigns, and return the events and
   meters of other tenants. Such a filter is now refused.
+- **Data series: unvalidated patches and refresh of the stored queries** — the filters sent to update a data series
+  were not validated, and refreshing all the data series rebuilt their queries from unvalidated values. Both paths now
+  apply the same validation as the creation, so that no stored query can keep an injected filter.
 - **Heads: unauthenticated access to the Hazelcast cluster** — a head running without the environment `single-head`
   opened its Hazelcast port on all the network interfaces, with a fixed cluster name. Any host reaching the port could
   read the keys of the scheduled campaigns of all tenants, start them early and have them deleted. The heads now refuse
   Hazelcast clients, the cluster name has to be configured, Java deserialization is restricted, and a campaign is only
   started by its schedule when it is scheduled and due.
 
+==== Highlights
+
+- **No more lost records under load** — when a step generated several records for a minion (`flatten`, `repeat`,
+  iterative datasources), or when the records crossed to the next DAGs off load, some of them could be dropped while the
+  campaign stayed successful. They are now all processed, and the records interrupted by a hard abort are counted as
+  failed executions, so that the results reflect what the system under test really received.
+- **`randomDelay`** — a new step pauses each execution for a random duration between a minimum and a maximum, to
+  model the think time of real users instead of a fixed pace. See xref:develop-scenarios/steps.adoc[the steps].
+- **Clean stop with Ctrl+C** — interrupting a process that runs a campaign in autostart mode (Ctrl+C, `SIGTERM`,
+  `docker stop`) now aborts the campaign, releases the factories and publishes the reports before exiting, so that
+  an interrupted run still leaves its results. See
+  xref:up-and-running/execute-qalipsis.adoc[Execute QALIPSIS].
+- **Reliable cluster of heads** — a head can join the Hazelcast cluster of another head, a campaign scheduled to start
+  immediately is always executed, and the heads no longer stop accepting schedules after 100 executed tasks.
+- **Campaigns end on time with distant factories** — each minion reloaded the Redis completion script at the end of
+  the campaign, which delayed its end by minutes on factories far from Redis. The script is now loaded once.
+- **Lighter event publication** — the buffered publishers of events no longer copy their whole buffer for each event,
+  and the export to Kafka no longer grows without limit: a factory under load spends its memory on the load, not on
+  its own monitoring.
+- **Meters easier to read** — in the web application and the HTML report, the meters are grouped by name and ordered
+  by zone, and the charts show the size of the time-buckets actually applied, so that values of several zones are
+  compared at a glance.
+
+==== Fixes
+
+- A campaign ended successfully when a step failed to start.
+- A failed campaign was reported as `SUCCESSFUL` for a moment right after its end.
+- A hard-aborted campaign was reported as `FAILED`, with the exit code 201, in transient standalone mode.
+- The standalone process stayed silent and did not display why a campaign with more than 4 scenarios was refused.
+- The console logs were no longer displayed after a campaign with the live progression report.
+- Reading a file with `csvToMap`, `jsonToMap` and the other datasource steps from several minions could corrupt the
+  parsing or read a record twice (Jackson plugin).
+- The total and the maximum of the throughput restarted at each snapshot in standalone mode.
+- Event durations were serialized to JSON with a wrong value (1 s 5 ms written as `1.5`), and non-finite floats
+  produced invalid JSON.
+- The campaign details and reports failed with an HTTP 500 when the time-series storage was unavailable.
+- The execution report hid the meters without step tag and the meters of the campaign itself.
+- The report table always showed no data.
+- A message too long for the database removed all the messages and steps from the saved campaign report.
+- The footer of the campaign report showed a wrong version.
+- Aborted scheduled campaigns counted against the quota of concurrent campaigns forever.
+- The creation of a campaign without `speedFactor`, of a data series or a report without `sharingMode`, or of a report
+  without its optional lists, was refused although these fields have defaults.
+- The filters of a data series could not apply to the fields of the events and meters, only to their tags.
+- The time-series records could not be sorted through the REST API: `GET /time-series/search` accepts `sort=asc|desc`.
+- The time-series aggregation changed the requested timeframe without telling it: the applied window is returned in
+  the headers `X-Applied-From`, `X-Applied-Until` and `X-Applied-Timeframe`.
+- The scenario configuration form dropped a ramp-up of 0, did not give the smallest ramp-up allowed, did not
+  highlight the rule on the total of minions, and sometimes stayed open after Apply.
+- The series panel of a campaign sometimes ignored the search term when "For this campaign only" changed, and asked to
+  create data series although some existed.
+- Deleting all the rows of the last page of a table left an empty page.
+- The description typed on the New Report page was sometimes not saved, and the PDF download of a report sometimes
+  never happened.
+- Navigating while the network was lost blanked the web application.
+
+==== New configuration
+
+[cols="2,1,3", options="header"]
+|===
+| Property | Default | Description
+
+| `hazelcast.cluster-name`
+| none, required
+| Name of the Hazelcast cluster of the heads, the same on all the heads. Hazelcast does not authenticate its members: choose a random value. Not used with `-e single-head`.
+
+| `hazelcast.interfaces`
+| all the interfaces
+| Network interfaces the Hazelcast member of the head binds to (IP addresses, wildcards accepted as in `10.3.16.*`).
+
+| `runtime.interruption-timeout`
+| `30s`
+| Maximal duration to wait for the campaign to be aborted and its reports to be published when the process is interrupted.
+|===
+
 ==== Upgrade notes
 
-- The queries of the existing data series are stored with them. After the upgrade, regenerate them once with
-  `PATCH /data-series/refresh-all` (permission to update the prepared queries of the data series), so that no stored
-  query keeps an injected filter.
-- A data series whose filter has a name containing quotes, backslashes, semicolons or control characters can no longer
-  be saved: rename the filter. With Graphite, a filter whose value ends with a backslash is refused.
-- A head running without the environment `single-head` now requires the property `hazelcast.cluster-name`, with the
-  same value on all the heads: choose a random value. A single head can instead be started with `-e single-head`,
-  and starts no Hazelcast member. The Hazelcast port (5701 by default) must only be reachable from the other heads.
-  See xref:up-and-running/advanced-deployment-modes/cluster.adoc#_heads_and_hazelcast[Heads and Hazelcast].
+- **Heads:** a head running without the environment `single-head` now requires the property `hazelcast.cluster-name`,
+  with the same value on all the heads: choose a random value. A single head can instead be started with
+  `-e single-head`, and starts no Hazelcast member. The Hazelcast port (5701 by default) must only be reachable from the
+  other heads. See
+  xref:up-and-running/advanced-deployment-modes/cluster.adoc#_heads_and_hazelcast[Heads and Hazelcast].
+- **Data series:** the queries of the existing data series are stored with them. After the upgrade, regenerate them
+  once with `PATCH /data-series/refresh-all` (permission to update the prepared queries of the data series), so that no
+  stored query keeps an injected filter.
+- **Data series:** a filter whose name contains quotes, backslashes, semicolons or control characters can no longer be
+  saved: rename the filter. With Graphite, a filter whose value ends with a backslash is refused.
+- **Step names:** the names of the steps may only contain ASCII letters and digits, spaces, dashes, underscores, colons
+  and dots. A scenario with another character in a step name is refused when it is loaded, with the name of the step.
+  The names generated for the unnamed steps change, and are now the same on all the factories and after a restart.
+- **`delay`:** a duration shorter than one millisecond is now refused, instead of adding no delay.
+- **Events exported as JSON:** durations are written as decimal seconds with nine decimals (`1.005000000`), and
+  non-finite floats as strings, like the doubles. Adapt the consumers that parse these fields.
+
+==== Versions
+
+QALIPSIS OSS 0.18.7. The fixes of the filters in the TimescaleDB and Graphite plugins are released with the next
+versions of these plugins.
 
 === v0.18.h — 2026-12-01
 
