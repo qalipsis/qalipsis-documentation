@@ -122,6 +122,7 @@ Plugins:
 - Kafka: the events exporter ignored `events.export.kafka.min-level` and exported every event.
 - JMS: the producer did not close its connection and hid the send errors.
 - Jakarta EE messaging: the transacted sessions were never committed.
+- Jakarta EE messaging: a consumer restarted right after its stop was refused, because its client ID was still in use.
 - MongoDB: the poll step could miss documents sharing the value of the tie-breaker.
 - Netty: MQTT messages published with the QoS `EXACTLY_ONCE` did not reach the broker.
 - Redis: the streams consumer failed to create its group with the offset `LAST_CONSUMED`.
