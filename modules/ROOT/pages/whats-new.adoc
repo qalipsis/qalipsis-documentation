@@ -81,8 +81,6 @@ reproduction. Thank you very much for this careful and responsible report. Upgra
 - A hard-aborted campaign was reported as `FAILED`, with the exit code 201, in transient standalone mode.
 - The standalone process stayed silent and did not display why a campaign with more than 4 scenarios was refused.
 - The console logs were no longer displayed after a campaign with the live progression report.
-- Reading a file with `csvToMap`, `jsonToMap` and the other datasource steps from several minions could corrupt the
-  parsing or read a record twice (Jackson plugin).
 - The total and the maximum of the throughput restarted at each snapshot in standalone mode.
 - Event durations were serialized to JSON with a wrong value (1 s 5 ms written as `1.5`), and non-finite floats
   produced invalid JSON.
@@ -109,23 +107,36 @@ reproduction. Thank you very much for this careful and responsible report. Upgra
 
 Plugins:
 
-- Elasticsearch: the credentials were ignored when no proxy was configured, and the percentiles with a zero right
-  after the decimal separator were written under the key of another percentile (9.05 under `percentile_95`).
-- Elasticsearch: the meters exporter wrote the tags and the names of the meters unescaped into the JSON documents.
-- InfluxDB: the meters were written without timestamp, so their values were shifted by the publication delay and could
-  overwrite each other.
-- InfluxDB: after a restart of InfluxDB, every write failed with HTTP 401 until QALIPSIS was restarted.
-- InfluxDB: the special characters of the tags were not all escaped in the meters, and the spaces and commas of the
-  event tags were escaped twice.
-- InfluxDB: the GZIP compression of the connection was never enabled.
-- Graphite: the default URL of the poll step pointed to the port of InfluxDB.
-- Kafka: the events exporter ignored `events.export.kafka.min-level` and exported every event.
-- JMS: the producer did not close its connection and hid the send errors.
-- Jakarta EE messaging: the transacted sessions were never committed.
-- Jakarta EE messaging: a consumer restarted right after its stop was refused, because its client ID was still in use.
-- MongoDB: the poll step could miss documents sharing the value of the tie-breaker.
-- Netty: MQTT messages published with the QoS `EXACTLY_ONCE` did not reach the broker.
-- Redis: the streams consumer failed to create its group with the offset `LAST_CONSUMED`.
+- Elasticsearch:
+** The credentials were ignored when no proxy was configured.
+** The percentiles with a zero right after the decimal separator were written under the key of another percentile
+   (9.05 under `percentile_95`).
+** The meters exporter wrote the tags and the names of the meters unescaped into the JSON documents.
+- Graphite:
+** The default URL of the poll step pointed to the port of InfluxDB.
+- InfluxDB:
+** The meters were written without timestamp, so their values were shifted by the publication delay and could
+   overwrite each other.
+** After a restart of InfluxDB, every write failed with HTTP 401 until QALIPSIS was restarted.
+** The special characters of the tags were not all escaped in the meters, and the spaces and commas of the event tags
+   were escaped twice.
+** The GZIP compression of the connection was never enabled.
+- Jackson:
+** Reading a file with `csvToMap`, `jsonToMap` and the other datasource steps from several minions could corrupt the
+   parsing or read a record twice.
+- Jakarta EE messaging:
+** The transacted sessions were never committed.
+** A consumer restarted right after its stop was refused, because its client ID was still in use.
+- JMS:
+** The producer did not close its connection and hid the send errors.
+- Kafka:
+** The events exporter ignored `events.export.kafka.min-level` and exported every event.
+- MongoDB:
+** The poll step could miss documents sharing the value of the tie-breaker.
+- Netty:
+** MQTT messages published with the QoS `EXACTLY_ONCE` did not reach the broker.
+- Redis:
+** The streams consumer failed to create its group with the offset `LAST_CONSUMED`.
 
 ==== New configuration
 
