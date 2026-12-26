@@ -21,9 +21,9 @@ All the public versions of QALIPSIS OSS are available on the https://mvnreposito
 
 ==== Security
 
-This version closes the vulnerabilities reported by https://github.com/kta1kri[kta1kri, window="_blank"], who
-described each of them with a precise analysis and a reproduction. Thank you very much for this careful and responsible
-report. Upgrade as soon as possible.
+Among its many fixes and improvements, this version closes the vulnerabilities reported by
+https://github.com/kta1kri[kta1kri, window="_blank"], who described each of them with a precise analysis and a
+reproduction. Thank you very much for this careful and responsible report. Upgrade as soon as possible.
 
 - **Data series: names of the filters injected into the queries of TimescaleDB** — the name of a filter of a data
   series was written unescaped into the SQL statements of the TimescaleDB plugin, for the events and the meters. A user
