@@ -109,8 +109,8 @@ report. Upgrade as soon as possible.
 
 Plugins:
 
-- Elasticsearch: the credentials were ignored when no proxy was configured, and the keys of some percentiles were
-  ambiguous (9.05 and 95 both written as `percentile_95`).
+- Elasticsearch: the credentials were ignored when no proxy was configured, and the percentiles with a zero right
+  after the decimal separator were written under the key of another percentile (9.05 under `percentile_95`).
 - Elasticsearch: the meters exporter wrote the tags and the names of the meters unescaped into the JSON documents.
 - InfluxDB: the meters were written without timestamp, so their values were shifted by the publication delay and could
   overwrite each other.
@@ -163,9 +163,10 @@ Plugins:
 - **`delay`:** a duration shorter than one millisecond is now refused, instead of adding no delay.
 - **Events exported as JSON:** durations are written as decimal seconds with nine decimals (`1.005000000`), and
   non-finite floats as strings, like the doubles. Adapt the consumers that parse these fields.
-- **Elasticsearch:** the keys of the percentiles with a zero right after the decimal separator change: 9.05 is written
-  `percentile_9_05` instead of `percentile_95`, 0.0001 `percentile_0_0001`. The other keys are unchanged. Adapt the
-  dashboards that read these keys.
+- **Elasticsearch:** `percentile_95` and the other existing keys keep their meaning (`percentile_95` is the 95th
+  percentile). Only the percentiles with a zero right after the decimal separator, which overwrote another key, get
+  their own: 9.05 is written `percentile_9_05` instead of `percentile_95`, 0.0001 `percentile_0_0001`. Adapt the
+  dashboards that observe such percentiles.
 - **Kafka:** the events exporter now only exports the events of the level `events.export.kafka.min-level` (`INFO` by
   default) and above. Lower the level to keep exporting all the events.
 - **JMS:** `metrics { }` of the consumer and producer steps is deprecated: it never had any effect. Enable the meters
