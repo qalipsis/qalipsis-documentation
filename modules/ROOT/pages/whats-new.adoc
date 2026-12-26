@@ -172,7 +172,9 @@ Plugins:
 - **Step names:** the names of the steps may only contain ASCII letters and digits, spaces, dashes, underscores, colons
   and dots. A scenario with another character in a step name is refused when it is loaded, with the name of the step.
   The names generated for the unnamed steps change, and are now the same on all the factories and after a restart.
-- **`delay`:** a duration shorter than one millisecond is now refused, instead of adding no delay.
+- **Timing operator `delay`:** the step `.delay(duration)`, which pauses each execution before the next step, now refuses a
+  duration shorter than one millisecond (e.g. `Duration.ofNanos(500)`) when the scenario is loaded; such a duration
+  previously added no pause at all. See xref:develop-scenarios/steps.adoc#_timing_operators[Timing operators].
 - **Events exported as JSON:** durations are written as decimal seconds with nine decimals (`1.005000000`), and
   non-finite floats as strings, like the doubles. Adapt the consumers that parse these fields.
 - **Elasticsearch:** `percentile_95` and the other existing keys keep their meaning (`percentile_95` is the 95th
