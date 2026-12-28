@@ -60,7 +60,12 @@ The command line arguments take precedence over both the `qalipsis.yml` file and
 [#_providing_the_secrets]
 == Providing the secrets
 
-The xref:develop-scenarios/declarative-scenarios.adoc#_secrets[scenarios written in YAML or JSON] read their passwords and tokens with the function `secret`, for example `+secret('shop.api-token')+`. Do not write these values in the scenario files: provide them to QALIPSIS when it starts.
+The xref:develop-scenarios/declarative-scenarios.adoc#_secrets[scenarios] read their passwords and tokens as secrets: `+secret('shop.api-token')+` in YAML or JSON, an argument `@ScenarioParameter("shop.api-token") apiToken: Secret` in Kotlin. Do not write these values in the scenarios: provide them to QALIPSIS when it starts.
+
+[NOTE]
+====
+This section applies to QALIPSIS open source and to the factories you deploy yourself. In QALIPSIS Cloud, and for the factories of the tenants in the commercial edition, the secrets are the ones of the tenant, managed in xref:gui/secrets.adoc[**Settings > Secrets**]: see <<_secrets_of_the_tenants>>.
+====
 
 A secret is searched in the following places, in this order:
 
@@ -151,3 +156,19 @@ java -jar qalipsis.jar -c scenarios.secrets.directories=/etc/qalipsis/secrets,/r
 ======
 
 The values of the secrets are masked in the logs, the events and the reports, see xref:develop-scenarios/declarative-scenarios.adoc#_protection_of_the_secrets[Protection of the secrets].
+
+[#_secrets_of_the_tenants]
+== Secrets of the tenants [.badge.commercial]## ##
+
+In the commercial edition, the tenants store their secrets in the head, and the head sends them, encrypted, to the factories running their campaigns. The head encrypts the stored secrets with a key that has to be configured; without it, the tenants cannot manage secrets.
+
+[cols="2,1,3", options="header"]
+|===
+| Property | Default | Description
+
+| `head.secrets.encryption-key`
+|
+| Key encrypting the secrets of the tenants in the database: 32 random bytes encoded in Base64.
+|===
+
+Generate the key once, for example with `openssl rand -base64 32`, and provide it to the head as a secret of your deployment platform, for instance with the environment variable `HEAD_SECRETS_ENCRYPTION_KEY` filled from a Kubernetes secret. Keep a copy in a safe place: the stored secrets cannot be decrypted without this key, and changing it makes them unreadable.

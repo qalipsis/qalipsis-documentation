@@ -112,12 +112,14 @@ Kotlin::
 +
 [source,kotlin,linenumbers]
 ----
-import io.qalipsis.api.annotations.Property
+import io.qalipsis.api.annotations.ScenarioParameter
 
 class EcommercePurchase {
 
     @Scenario("login-select-and-checkout")
-    fun fromLoginToCheckout(@Property(name = "ecommerce-purchase.action-pace", orElse = "10s") actionPaceDuration: Duration) {
+    fun fromLoginToCheckout(
+        @ScenarioParameter("ecommerce-purchase.action-pace", defaultValue = "10s") actionPaceDuration: Duration
+    ) {
         scenario {
             // ...
         }
@@ -130,7 +132,7 @@ class EcommercePurchase {
 ----
 ======
 
-The default value, set in `orElse` in Kotlin and as second argument of `config` in YAML and JSON, is optional. See xref:develop-scenarios/declarative-scenarios.adoc#_configuration_properties[Configuration properties] for more details about the declarative scenarios.
+The default value, set in `defaultValue` in Kotlin and as second argument of `config` in YAML and JSON, is optional. See xref:develop-scenarios/declarative-scenarios.adoc#_configuration_properties[Configuration properties] for more details about the declarative scenarios.
 
 The value of `ecommerce-purchase.action-pace` can then be specified in the `qalipsis.yml` file or as a command line argument when starting QALIPSIS.
 
@@ -140,35 +142,116 @@ More information about the configuration is available in the xref:up-and-running
 
 The parameters of a scenario are shown when a campaign is configured, with their type, default value and description,
 so that their values can be set for this campaign only. A declarative scenario lists them under
-xref:develop-scenarios/declarative-scenarios.adoc#_configuration_properties[`configuration`]. A Kotlin scenario
-declares them in the `parameters` of the `@Scenario` annotation, and still reads their values with `@Property`:
+xref:develop-scenarios/declarative-scenarios.adoc#_configuration_properties[`configuration`]. In a Kotlin scenario,
+`@ScenarioParameter` both injects the value and declares the parameter, on the arguments of the scenario function or
+of the constructor of its class:
 
 [source,kotlin,linenumbers]
 ----
-import io.qalipsis.api.annotations.Property
 import io.qalipsis.api.annotations.Scenario
 import io.qalipsis.api.annotations.ScenarioParameter
-import io.qalipsis.api.annotations.ScenarioParameterType
 
 class EcommercePurchase {
 
-    @Scenario(
-        "login-select-and-checkout",
-        parameters = [
-            ScenarioParameter(
-                "ecommerce-purchase.action-pace", type = ScenarioParameterType.DURATION, defaultValue = "10s",
-                description = "Pause between two actions of a user"
-            )
-        ]
-    )
-    fun fromLoginToCheckout(@Property(name = "ecommerce-purchase.action-pace", orElse = "10s") actionPaceDuration: Duration) {
+    @Scenario("login-select-and-checkout")
+    fun fromLoginToCheckout(
+        @ScenarioParameter(
+            "ecommerce-purchase.action-pace", defaultValue = "10s", description = "Pause between two actions of a user"
+        ) actionPaceDuration: Duration
+    ) {
         // ...
     }
 }
 ----
 
-The type is one of `STRING` (default), `INTEGER`, `DECIMAL`, `BOOLEAN` and `DURATION`. A parameter without default
-value is required. A key cannot be declared twice in a scenario.
+The type of the parameter is deduced from the type of the argument: `integer` (`Int`, `Long`, `Short`, `Byte`,
+`BigInteger`), `decimal` (`Float`, `Double`, `BigDecimal`), `boolean`, `duration` (`java.time.Duration`) and `string`
+for any other type. A parameter without default value is required, unless the argument is an `Optional`. An argument
+of type `io.qalipsis.api.scenario.Secret` is a
+xref:develop-scenarios/declarative-scenarios.adoc#_secrets[secret]. Several arguments can use the same key only with
+the same declaration.
+
+=== Injecting secrets
+
+Passwords and tokens are injected as
+xref:develop-scenarios/declarative-scenarios.adoc#_secrets[secrets], and not as plain configuration properties, so that
+they are never written in the scenario and are masked in the logs, the events and the reports:
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml,linenumbers]
+----
+qalipsis: 1
+scenario:
+  name: login-select-and-checkout
+  configuration:
+    ecommerce.url: { default: "http://localhost:8080" }
+    ecommerce.api-token: { secret: true, description: Token of the API of the shop } # <1>
+load:
+  - netty.http:
+      name: list-orders
+      connect:
+        url: "{{ config('ecommerce.url') }}"
+      request:
+        method: GET
+        uri: /orders
+        headers:
+          Authorization: "Bearer {{ secret('ecommerce.api-token') }}" # <2>
+----
+<1> Declares the secret `ecommerce.api-token`, always required.
+<2> Reads the value of the secret with the function `secret`.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+import io.qalipsis.api.annotations.Scenario
+import io.qalipsis.api.annotations.ScenarioParameter
+import io.qalipsis.api.scenario.Secret
+
+class EcommercePurchase {
+
+    @Scenario("login-select-and-checkout")
+    fun fromLoginToCheckout(
+        @ScenarioParameter("ecommerce.url", defaultValue = "http://localhost:8080") url: String,
+        @ScenarioParameter(
+            "ecommerce.api-token", description = "Token of the API of the shop"
+        ) apiToken: Secret // <1>
+    ) {
+        scenario {
+            // ...
+        }
+            .start()
+            .netty().http {
+                name = "list-orders"
+                connect { url(url) }
+                request { _, _ ->
+                    simple(HttpMethod.GET, "/orders")
+                        .addHeader("Authorization", "Bearer ${apiToken.value}") // <2>
+                }
+            }
+    }
+}
+----
+<1> Declares and injects the secret `ecommerce.api-token`, always required.
+<2> Reads the value of the secret in the step, while the campaign runs.
+--
+======
+
+In Kotlin, read `value` only in the steps, and not when the scenario is declared: the secrets are only available
+during the campaign, and `value` always returns the secret of the running campaign. `toString()` returns `+******+`.
+A secret has no default value and cannot be an `Optional`.
+
+The values of the secrets are provided in the configuration of QALIPSIS or, in QALIPSIS Cloud and the commercial
+edition, in the secrets of the tenant: see
+xref:develop-scenarios/declarative-scenarios.adoc#_secrets[Secrets].
+
+NOTE: `@ScenarioParameter` replaces the annotation `@Property` of the versions of QALIPSIS before 0.19.
 
 == Injecting iterable containers
 QALIPSIS supports the injection of a single instance of beans as shown above, as well as an `Iterable` or any of its subtypes `Collection`, `List`, `Set` and their derivatives and `Optional` for properties as in the example below.
@@ -178,7 +261,7 @@ QALIPSIS supports the injection of a single instance of beans as shown above, as
 class EcommercePurchase(private val retryPolicies: List<RetryPolicy>) {
 
     @Scenario("e-commerce-purchase")
-    fun fromLoginToCheckout(@Property("startDelay") executor: Optional<Duration>) {
+    fun fromLoginToCheckout(@ScenarioParameter("startDelay") executor: Optional<Duration>) {
 
         // ...
     }
@@ -198,9 +281,10 @@ The example is for a scenario method, but can also be used for the constructor o
         @Named("myInjectable") namedInterfaceToInject: InterfaceToInject, <3> 
         injectables: List<InterfaceToInject>, <4> 
         @Named("myInjectable") namedInjectables: List<InterfaceToInject>, <5> 
-        @Property(name = "this-is-a-test") property: Duration, <6> 
-        @Property(name = "this-is-another-test", orElse = "10") propertyWithDefaultValue: Int, <7> 
-        @Property(name = "this-is-yet-another-test") mayBeProperty: Optional<String> <8> 
+        @ScenarioParameter("this-is-a-test") property: Duration, <6>
+        @ScenarioParameter("this-is-another-test", defaultValue = "10") propertyWithDefaultValue: Int, <7>
+        @ScenarioParameter("this-is-yet-another-test") mayBeProperty: Optional<String>, <8>
+        @ScenarioParameter("this-is-a-secret") secret: Secret <9>
     ) {
     }
 ----
@@ -212,4 +296,5 @@ The example is for a scenario method, but can also be used for the constructor o
 <6> The value of the property `this-is-a-test` is injected after its conversion to a `Duration`, failing if missing.
 <7> The value of the property `this-is-another-test` is injected after its conversion to a `Int`, replace by 10 as Int if missing.
 <8> The value of the property `this-is-yet-another-test` is injected after its conversion to a `String`, replaced by an empty optional if missing.
+<9> The secret `this-is-a-secret` is injected, its value being read each time `secret.value` is called, failing if missing.
 

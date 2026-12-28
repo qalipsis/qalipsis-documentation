@@ -119,7 +119,7 @@ An expression computes a value, for example from the output of the previous step
 
 [IMPORTANT]
 ====
-This section, as well as <<_configuration_properties>> and <<_secrets>>, only applies to the scenarios written in *YAML or JSON*. In a Kotlin scenario, use the Kotlin language, and see xref:up-and-running/advanced-configuration/configuration-and-dependency-injection.adoc[Configuration and dependency injection] to read the configuration.
+This section and <<_configuration_properties>> only apply to the scenarios written in *YAML or JSON*. In a Kotlin scenario, use the Kotlin language, and see xref:up-and-running/advanced-configuration/configuration-and-dependency-injection.adoc[Configuration and dependency injection] to read the configuration. <<_secrets>> describes both languages.
 ====
 
 Expressions are used in two ways:
@@ -163,7 +163,7 @@ Kotlin::
 [source,kotlin,linenumbers]
 ----
 @Scenario("checkout")
-fun checkout(@Property(name = "load.minions", orElse = "100") minions: Int) {
+fun checkout(@ScenarioParameter("load.minions", defaultValue = "100") minions: Int) {
     scenario {
         minionsCount = minions
     }
@@ -230,17 +230,18 @@ Kotlin::
 ----
 @Scenario("checkout")
 fun checkout(
-    @Property(name = "target.url", orElse = "http://localhost:8080") targetUrl: String, <1>
-    @Property(name = "load.minions", orElse = "100") minions: Int,
-    @Property(name = "shop.region") region: String, <2>
-    @Property(name = "shop.api-token") apiToken: String <3>
+    @ScenarioParameter("target.url", defaultValue = "http://localhost:8080") targetUrl: String, <1>
+    @ScenarioParameter("load.minions", defaultValue = "100") minions: Int, <2>
+    @ScenarioParameter("shop.region", description = "Region of the shop") region: String, <3>
+    @ScenarioParameter("shop.api-token") apiToken: Secret <4>
 ) {
     // ...
 }
 ----
 <1> With a default value.
-<2> Without default value, the property is required.
-<3> In Kotlin, a secret is a property as any other one.
+<2> The type of the property, here `integer`, is deduced from the type of the argument.
+<3> Without default value, the property is required, unless the argument is an `Optional`.
+<4> <<_secrets,Secret>>, read with `apiToken.value` in the steps.
 --
 ======
 
@@ -270,14 +271,56 @@ The declaration is optional. The value of a property that is not declared is a t
 [#_secrets]
 == Secrets
 
-Do not write passwords or tokens in the scenario files: the expressions of a declarative scenario read them with the function `secret`.
+Do not write passwords or tokens in the scenarios: read them as secrets, declared in the configuration of the scenario.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+The expressions read the secrets with the function `secret`:
 
 [source,yaml]
 ----
 authorization: "Bearer {{ secret('shop.api-token') }}"
 ----
+--
 
-The secrets are provided to QALIPSIS when it starts, as configuration properties `qalipsis.secrets.<key>` or as files mounted by Docker and Kubernetes: see xref:up-and-running/configuration/provide-configuration.adoc#_providing_the_secrets[Providing the secrets]. The scenario is not loaded when a secret does not exist.
+Kotlin::
++
+--
+The scenario declares the secret with an argument of type `io.qalipsis.api.scenario.Secret` annotated with `@ScenarioParameter`: its `value` is the secret, and its `toString()` gives `+******+`. Read `value` *in the steps*, while the campaign runs, and not when the scenario is declared: the secrets of the tenant are only sent to the factories for the campaign, and `value` always returns the secret of the running campaign.
+
+[source,kotlin]
+----
+@Scenario("checkout")
+fun checkout(@ScenarioParameter("shop.api-token") apiToken: Secret) {
+    scenario { }
+        .start()
+        .netty().http {
+            request { _, _ ->
+                simple(HttpMethod.GET, "/orders")
+                    .addHeader("Authorization", "Bearer ${apiToken.value}")
+            }
+        }
+}
+----
+
+Reading `value` fails when the secret does not exist. A secret cannot have a default value nor be an `Optional`.
+--
+======
+
+Where the secrets come from depends on the factories:
+
+* *QALIPSIS open source and the factories you deploy yourself*: the secrets are provided to QALIPSIS when it starts, as configuration properties `qalipsis.secrets.<key>` or as files mounted by Docker and Kubernetes: see xref:up-and-running/configuration/provide-configuration.adoc#_providing_the_secrets[Providing the secrets]. A declarative scenario is not loaded when a secret does not exist.
+* *QALIPSIS Cloud and the factories of the tenants in the commercial edition* [.badge.commercial]## ##[.badge.cloud]## ##: the secrets are the ones of the tenant, managed in xref:gui/secrets.adoc[**Settings > Secrets**] or with the REST API `/secrets`. The secrets of the factory itself are never used. A campaign fails when a secret its scenarios use does not exist in the tenant.
+
+[#_transport_of_the_secrets]
+=== Transport of the secrets of the tenant [.badge.commercial]## ##[.badge.cloud]## ##
+
+* The head stores the secrets encrypted, and never returns their values, neither in the API nor in the GUI.
+* For each campaign, a factory receives only the secrets declared by the scenarios it runs, encrypted with a key that only this factory knows and that is renewed each time it starts. The factories never connect to the head to get them.
+* The factory keeps the secrets in memory for the duration of the campaign only.
 
 [#_protection_of_the_secrets]
 === Protection of the secrets
