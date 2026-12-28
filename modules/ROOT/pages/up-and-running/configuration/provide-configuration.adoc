@@ -160,15 +160,82 @@ The values of the secrets are masked in the logs, the events and the reports, se
 [#_secrets_of_the_tenants]
 == Secrets of the tenants [.badge.commercial]## ##
 
-In the commercial edition, the tenants store their secrets in the head, and the head sends them, encrypted, to the factories running their campaigns. The head encrypts the stored secrets with a key that has to be configured; without it, the tenants cannot manage secrets.
+In the commercial edition, the tenants store their secrets in the head, and the head sends them, encrypted, to the factories running their campaigns.
+
+The head stores the secrets with an envelope encryption (AES-256-GCM):
+
+* the secrets of each tenant are encrypted with a *data key* of this tenant only;
+* the data keys are stored in the database, themselves encrypted with a *master key* of the head, which is never
+  stored in the database.
+
+The master keys have to be configured; without them, the tenants cannot manage secrets.
 
 [cols="2,1,3", options="header"]
 |===
 | Property | Default | Description
 
-| `head.secrets.encryption-key`
+| `head.secrets.master-keys.<version>`
 |
-| Key encrypting the secrets of the tenants in the database: 32 random bytes encoded in Base64.
+| Master key of the version `<version>`, a positive integer: 32 random bytes encoded in Base64.
+
+| `head.secrets.master-keys-directory`
+|
+| Directory of the master keys: each file is named after the version of its key and contains the key, 32 random bytes
+encoded in Base64.
 |===
 
-Generate the key once, for example with `openssl rand -base64 32`, and provide it to the head as a secret of your deployment platform, for instance with the environment variable `HEAD_SECRETS_ENCRYPTION_KEY` filled from a Kubernetes secret. Keep a copy in a safe place: the stored secrets cannot be decrypted without this key, and changing it makes them unreadable.
+The master keys of both properties are used together. The key with the highest version encrypts the data keys, and the
+others are kept to read the data keys they encrypted.
+
+Generate a key, for example with `openssl rand -base64 32`, and provide it to the head as a secret of your deployment
+platform: either as an environment variable such as `HEAD_SECRETS_MASTER_KEYS_1`, or as a file of the directory, for
+instance a Kubernetes secret mounted as a volume:
+
+[source,yaml,linenumbers]
+----
+apiVersion: v1
+kind: Secret
+metadata:
+  name: head-secrets-master-keys
+type: Opaque
+data:
+  "1": <the Base64 of the key, encoded again in Base64 as all the values of a Kubernetes secret>
+---
+# In the container of the head.
+volumeMounts:
+  - name: secrets-master-keys
+    mountPath: /app/secrets-master-keys # <1>
+    readOnly: true
+volumes:
+  - name: secrets-master-keys
+    secret:
+      secretName: head-secrets-master-keys
+      defaultMode: 0400
+----
+<1> Set `head.secrets.master-keys-directory` to `/app/secrets-master-keys`.
+
+[WARNING]
+====
+Keep a copy of the master keys in a safe place: the stored secrets cannot be decrypted without them. Never remove a
+version that still encrypts data keys.
+====
+
+=== Rotation of the master key
+
+. Add a key with a higher version, for example `HEAD_SECRETS_MASTER_KEYS_2`, and keep the previous ones.
+. Restart all the heads. When it starts, a head encrypts the data keys again with the new master key, in the
+  background.
+. Once all the heads have been restarted, and the logs of the head report no error, remove the previous versions.
+
+=== Rotation of the data key of a tenant
+
+The data key of a tenant is changed with a `POST` request to `/api/secrets/data-key/rotation`, sent in the tenant by a
+user who has the permission `write:secret`, such as a tenant administrator. The head answers `202 Accepted`, creates a
+new data key and encrypts again the existing secrets of the tenant with it, in the background. The values of the secrets
+do not change and the campaigns are not interrupted.
+
+=== Audit
+
+The creations, changes and deletions of the secrets, and the rotations of the data keys, are logged with the name of the
+user, without the values, by the logger `io.qalipsis.audit.secrets`. Send it to a dedicated output to keep an audit
+trail, see xref:up-and-running/configuration/logging.adoc[Logging].
