@@ -171,6 +171,57 @@ of type `io.qalipsis.api.scenario.Secret` is a
 xref:develop-scenarios/declarative-scenarios.adoc#_secrets[secret]. Several arguments can use the same key only with
 the same declaration.
 
+[#_values_set_by_the_campaign]
+=== Values set by the campaign
+
+A scenario written in Kotlin is built once, when the factory starts: an argument of type `Duration`, `Int` or `String`
+receives the value of the configuration of the factory or the default value, and keeps it for all the campaigns.
+
+To use the value that a campaign sets for the scenario, in the
+xref:gui/campaigns.adoc#_configuration_of_the_scenarios[campaign wizard] or the
+xref:automation-ci-cd/rest-api.adoc#_triggering_a_campaign_to_start[REST API], declare the argument as a
+`java.util.function.Supplier` of the type, and call `get()` in the steps, while the campaign runs:
+
+[source,kotlin,linenumbers]
+----
+import io.qalipsis.api.annotations.Scenario
+import io.qalipsis.api.annotations.ScenarioParameter
+import java.time.Duration
+import java.util.Optional
+import java.util.function.Supplier
+
+class EcommercePurchase {
+
+    @Scenario("login-select-and-checkout")
+    fun fromLoginToCheckout(
+        @ScenarioParameter(
+            "ecommerce-purchase.action-pace", defaultValue = "10s", description = "Pause between two actions of a user"
+        ) actionPace: Supplier<Duration>, // <1>
+        @ScenarioParameter("ecommerce-purchase.coupon") coupon: Supplier<Optional<String>> // <2>
+    ) {
+        scenario {
+            // ...
+        }
+            .start()
+            .pace { _ -> actionPace.get().toMillis() } // <3>
+            // ...
+    }
+}
+----
+<1> Declared as a parameter of type `duration`, as for an argument of type `Duration`.
+<2> An optional parameter: the `Optional` is empty when neither the campaign nor the configuration set a value.
+<3> Reads the value of the running campaign each time the step is executed.
+
+`get()` returns, in this order:
+
+. the value set by the running campaign for the scenario;
+. the value of the configuration of the factory, provided as described in
+  xref:up-and-running/configuration/provide-configuration.adoc[Provide the configuration to QALIPSIS];
+. the default value.
+
+Call `get()` only in the steps: when the scenario is declared, no campaign is running yet. The declarative scenarios
+read the values of the campaign with `config('...')` without further effort.
+
 === Injecting secrets
 
 Passwords and tokens are injected as

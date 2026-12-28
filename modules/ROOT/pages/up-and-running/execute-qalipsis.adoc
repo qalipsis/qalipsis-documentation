@@ -275,6 +275,16 @@ In autostart mode, you will probably want to specify some details that you can p
 - `campaign.minions-factor`: factor to multiply the count of minions defined in each scenario (cannot be used with `campaign.minions-count-per-scenario`), defaults to the count defined in the scenario code
 - `campaign.speed-factor`: factor to multiply the ramp-up speed defined in each scenario, defaults to the speed defined in the scenario code
 - `runtime.interruption-timeout`: maximal duration to wait for the campaign to be aborted and its reports to be published when the process is interrupted, defaults to `30s`
+- `campaign.configuration.<scenario>.<property>`: value of the configuration property `<property>` of the scenario `<scenario>` for this campaign, as when it is set in the xref:gui/campaigns.adoc#_configuration_of_the_scenarios[campaign wizard]
+
+The values of `campaign.configuration` override the configuration of the factories and the default values, for the scenario they name only:
+
+[source,shell]
+----
+java -jar my-project-qalipsis.jar --autostart -c campaign.configuration.login-select-and-checkout.ecommerce-purchase.action-pace=5s
+----
+
+A Kotlin scenario reads them with arguments of type `Supplier`, see xref:up-and-running/advanced-configuration/configuration-and-dependency-injection.adoc#_values_set_by_the_campaign[Values set by the campaign].
 
 ==== Interrupting a campaign in autostart mode
 
