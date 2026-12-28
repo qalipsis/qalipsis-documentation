@@ -1,0 +1,36 @@
+= Subscriptions and billing [.badge.cloud]## ##
+
+The subscriptions of a QALIPSIS Cloud tenant are managed from the **Subscriptions** page.
+
+The page lists the subscriptions of the tenant and their transactions; the invoice of each transaction can be
+downloaded from its details.
+From the header of the page, you can **Subscribe**, **Change plan** or **Cancel subscription**.
+These actions open the QALIPSIS webshop in a new window; QALIPSIS stays open in the current one.
+
+== Update the invoicing address
+
+When the tenant has a paid subscription, click the settings icon in the header of the page and choose
+**Invoicing address**. The address is used for the next invoices.
+
+== Change the payment method
+
+When the tenant has a paid subscription, click the settings icon in the header of the page and choose
+**Payment method**, then **Open in new tab**.
+
+The webshop opens a secure checkout of our payment provider for an amount of zero:
+
+. Enter the details of the new credit card.
+. Confirm the payment of zero. Nothing is charged; the payment only validates the new payment method.
+. The webshop shows **Payment method updated** once the new payment method is saved.
+
+All the paid subscriptions of the tenant then use the new payment method from their next payment on.
+The previous payment method is no longer used.
+
+[NOTE]
+====
+Only a credit card can replace a payment method, because it can be validated without charging an amount.
+A subscription paid by SEPA Direct Debit can be moved to a credit card this way, but not back to SEPA Direct Debit.
+====
+
+If the validation fails, the webshop shows **Payment method not updated** and
+the subscriptions keep their current payment method.

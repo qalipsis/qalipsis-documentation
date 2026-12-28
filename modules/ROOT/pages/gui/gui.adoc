@@ -26,6 +26,7 @@ The sidebar exposes three top-level sections:
 
 In the commercial edition and QALIPSIS Cloud, the **Settings** section also manages the
 xref:gui/users.adoc[users and invitations] of the tenant.
+In QALIPSIS Cloud, the xref:gui/subscriptions.adoc[subscriptions and billing] are managed from the **Subscriptions** page.
 
 == Recommended reading order
 
