@@ -28,7 +28,7 @@ The sidebar exposes the following top-level sections:
 |===
 
 In the commercial edition and QALIPSIS Cloud, the **Settings** section also manages the
-xref:gui/users.adoc[users and invitations] of the tenant.
+xref:gui/users.adoc[users and invitations] and the xref:gui/secrets.adoc[secrets] of the tenant.
 
 == Recommended reading order
 

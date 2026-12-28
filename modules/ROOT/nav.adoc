@@ -69,6 +69,7 @@
 ** xref:gui/reports.adoc[]
 ** xref:gui/scenarios.adoc[]
 ** xref:gui/users.adoc[]
+** xref:gui/secrets.adoc[]
 
 // * https://qalipsis.io/docs/api[REST API specifications, window=_blank]
 * xref:glossary.adoc[]
