@@ -8,7 +8,55 @@ QALIPSIS was designed with CI/CD in mind, providing seamless integration with po
 
 While its REST API allows for easy integration with CI/CD pipelines, QALIPSIS also provides a xref:get-started/gradle-plugin.adoc[Gradle Plugin] for an even smoother integration.
 
-== Prerequisites
+== With the QALIPSIS image and YAML scenarios
+
+The simplest integration executes the scenarios in YAML or JSON of your repository with the
+xref:get-started/qalipsis-image.adoc[QALIPSIS image], on any CI/CD platform that runs Docker. Verify them first, then
+execute them in autostart mode: each command fails the job when its exit code is not `0`.
+
+[source,shell]
+----
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest --validate
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest --autostart -c sut.url=$SUT_URL
+----
+
+.Example with GitHub Actions
+[source,yaml]
+----
+name: Performance tests
+on: [ push ]
+jobs:
+  qalipsis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the scenarios
+        run: docker run --rm -v "$PWD/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest --validate
+      - name: Execute the scenarios
+        run: docker run --rm -v "$PWD/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest --autostart -c sut.url=${{ vars.SUT_URL }}
+----
+
+.Example with GitLab CI/CD
+[source,yaml]
+----
+performance:
+  image:
+    name: ghcr.io/qalipsis/qalipsis:latest
+    entrypoint: [ "" ]
+  script:
+    - /usr/local/bin/entrypoint.sh --validate
+    - /usr/local/bin/entrypoint.sh --autostart -c sut.url=$SUT_URL
+----
+
+In this case, QALIPSIS runs in the directory of the repository, and loads the files of its folder `scenarios`, and its
+configuration file `config/qalipsis.yml` when it exists.
+
+== With a Kotlin project and the Gradle plugin
+
+The following sections describe the integration of a Kotlin project created from the
+xref:get-started/developers.adoc[bootstrap project], for advanced users and developers.
+
+=== Prerequisites
 
 Before integrating QALIPSIS with your CI/CD pipeline, ensure you have the following:
 
@@ -17,7 +65,7 @@ Before integrating QALIPSIS with your CI/CD pipeline, ensure you have the follow
 The following examples take into consideration that two tasks exist: `end2end` and `performance`.
 3. Access to your CI/CD platform (e.g., Jenkins, GitHub Actions)
 
-== Jenkins
+=== Jenkins
 
 Official documentation: https://www.jenkins.io/doc/book/pipeline/ and https://github.com/jenkinsci/gradle-plugin.
 
@@ -47,7 +95,7 @@ pipeline {
   }
 }
 ```
-== Github Actions
+=== Github Actions
 
 ```yaml
 name: My-Pipeline
@@ -89,7 +137,7 @@ jobs:
           detailed_summary: true
 ```
 
-== GitLab CI/CD
+=== GitLab CI/CD
 
 Official documentation: https://cookbook.gradle.org/ci/gitlab-ci
 
@@ -120,7 +168,7 @@ ql_run:
     expire_in: 1 week
 ```
 
-== Travis CI
+=== Travis CI
 
 Official documentation: https://docs.travis-ci.com/user/languages/java/#gradle-projects
 

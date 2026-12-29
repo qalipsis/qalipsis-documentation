@@ -1,0 +1,29 @@
+= Kotlin DSL for developers
+
+[NOTE]
+====
+This section is intended for advanced users and developers who code their scenarios in Kotlin.
+To start with QALIPSIS, prefer the xref:get-started/qalipsis-image.adoc[QALIPSIS image] with scenarios written in YAML:
+it requires nothing but Docker.
+====
+
+The Kotlin DSL gives the whole power of the language to your scenarios: any logic, any library of the JVM, the reuse
+of code between scenarios and the injection of dependencies. The scenarios are developed in a Gradle project, then
+compiled and packaged before their execution. See xref:get-started/yaml-or-kotlin.adoc[] to compare both approaches.
+
+You need:
+
+* Java 11 or later;
+* the knowledge of Kotlin and Gradle;
+* an IDE such as IntelliJ IDEA or Visual Studio Code.
+
+The following pages guide you:
+
+* xref:get-started/bootstrap.adoc[] creates a preconfigured Gradle project with a skeleton of a scenario.
+* xref:get-started/gradle-plugin.adoc[] configures, executes, packages and publishes your project.
+* xref:tutorials/quickstart-testing-rest-api-kotlin.adoc[] writes a first scenario in Kotlin, step by step.
+* xref:up-and-running/build-containers.adoc#_images_of_your_kotlin_projects[Images of your Kotlin projects] packages your
+project in a Docker image.
+
+The https://github.com/qalipsis/qalipsis-examples[examples repository, window=_blank] contains the Kotlin version of
+all its scenarios.

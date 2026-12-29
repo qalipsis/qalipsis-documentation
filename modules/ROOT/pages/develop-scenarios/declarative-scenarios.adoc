@@ -2,7 +2,7 @@
 
 == Overview
 
-A declarative scenario is described in a YAML or JSON file instead of Kotlin code. You can add, change and execute it without compiling a project.
+A declarative scenario is described in a YAML or JSON file instead of Kotlin code. You can add, change and execute it without compiling a project: the xref:get-started/qalipsis-image.adoc[QALIPSIS image] executes it with nothing to install but Docker.
 
 QALIPSIS creates the same scenario from a file as from the xref:develop-scenarios/scenario.adoc[Kotlin DSL]: the minions, the execution profiles, the retry policies and the steps behave in the same way. Scenarios in Kotlin and declarative scenarios can be executed in the same campaign.
 
@@ -74,6 +74,7 @@ The https://github.com/qalipsis/qalipsis-examples[examples repository, window=_b
 
 == Where to store the files
 
+* In a folder mounted in `/app/scenarios` of the xref:get-started/qalipsis-image.adoc[QALIPSIS image]: its files with the extension `yaml`, `yml` or `json` are loaded at start, including the ones of the sub-folders.
 * In the folder `scenarios` of the resources of your project, for example `src/main/resources/scenarios/checkout.yaml`. The files are then packaged with the project, and the ones with the extension `yaml`, `yml` or `json` are loaded automatically, including the ones of the sub-folders.
 * Anywhere else, when you pass their path at start-up. See xref:up-and-running/execute-qalipsis.adoc#_scenario_files_standalone_and_factory_only[Scenario files].
 * In QALIPSIS itself, by uploading them to the head, with the commercial edition and QALIPSIS Cloud. See <<_uploading_the_scenarios>>.
@@ -173,7 +174,7 @@ fun checkout(@ScenarioParameter("load.minions", defaultValue = "100") minions: I
 
 [source,shell]
 ----
-java -jar my-project-qalipsis.jar --autostart -f checkout.yaml -c load.minions=5000
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest --autostart -c load.minions=5000
 ----
 
 [cols="1,2", options="header"]
@@ -513,8 +514,11 @@ Verify your files without running any campaign with the option `--validate`:
 
 [source,shell]
 ----
-java -jar my-project-qalipsis.jar -f checkout.yaml --scenario-file-only --validate
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest --validate
 ----
+
+With the Java archive of a project, pass the files and ignore the scenarios of the project:
+`java -jar my-project-qalipsis.jar -f checkout.yaml --scenario-file-only --validate`.
 
 The errors mention the file, the line and the column of the faulty value:
 

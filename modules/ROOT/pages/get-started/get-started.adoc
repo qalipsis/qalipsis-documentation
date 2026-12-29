@@ -1,13 +1,27 @@
 = Get started
 
-QALIPSIS is a powerful tool to test your applications and APIs. 
-It is designed to be easy to use, but to address very complex use cases. Therefore it still requires some knowledge to get started.
+QALIPSIS is a powerful tool to test your applications and APIs.
+It is designed to be easy to use, but to address very complex use cases.
 
-First, choose how you write your scenarios: see xref:get-started/yaml-or-kotlin.adoc[] to compare the declarative scenarios in YAML or JSON with the Kotlin DSL.
+The quickest way to start is to write your scenarios in YAML and to execute them with the
+xref:get-started/qalipsis-image.adoc[QALIPSIS image], which contains QALIPSIS and all its plugins: you need nothing
+but Docker.
 
-This section will help you to get started with QALIPSIS, with concrete examples xref:tutorials/quickstart-testing-rest-api.adoc[to test a REST API] and fundamental information to develop your own project using the xref:get-started/bootstrap.adoc[bootstrap template] and xref:get-started/gradle-plugin.adoc[Gradle plugin for QALIPSIS].
+. Execute xref:get-started/qalipsis-image.adoc#_execute_a_first_scenario[a first scenario] in a minute.
+. Follow the tutorial xref:tutorials/quickstart-testing-rest-api.adoc[Test a REST API] to write a complete scenario
+step by step.
+. Learn the rules of the xref:develop-scenarios/declarative-scenarios.adoc[declarative scenarios] and discover the
+xref:develop-scenarios/steps.adoc[steps] and the xref:plugins/plugins.adoc[plugins].
 
-Ready-to-run scenarios for many technologies are available in the https://github.com/qalipsis/qalipsis-examples[examples repository on GitHub, window=_blank].
+Ready-to-run scenarios for many technologies are available in the
+https://github.com/qalipsis/qalipsis-examples[examples repository on GitHub, window=_blank], in the folder `scenarios`
+of most examples.
 
-If you use QALIPSIS Cloud, follow the xref:get-started/cloud-quickstart.adoc[Cloud quickstart] to write and run your first scenario from your browser in a few minutes, without installing anything.
+If you use QALIPSIS Cloud, follow the xref:get-started/cloud-quickstart.adoc[Cloud quickstart] to write and run your
+first scenario from your browser in a few minutes, without installing anything.
 
+== For advanced users and developers
+
+Scenarios can also be coded in Kotlin, with the QALIPSIS DSL, in a Gradle project: see
+xref:get-started/developers.adoc[Kotlin DSL for developers] and xref:get-started/yaml-or-kotlin.adoc[] to compare
+both approaches.

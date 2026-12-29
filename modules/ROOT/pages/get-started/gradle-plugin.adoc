@@ -1,5 +1,12 @@
 = QALIPSIS Gradle plugin  [.badge.oss]## ##[.badge.commercial]## ##[.badge.cloud]## ##
 
+[NOTE]
+====
+This page is intended for advanced users and developers who code their scenarios in Kotlin, see
+xref:get-started/developers.adoc[Kotlin DSL for developers]. To start with QALIPSIS, prefer the
+xref:get-started/qalipsis-image.adoc[QALIPSIS image] with scenarios written in YAML.
+====
+
 The QALIPSIS Gradle plugin simplifies the creation of new QALIPSIS projects and the integration of QALIPSIS projects into CI pipelines.
 It is composed of two plugins:
 

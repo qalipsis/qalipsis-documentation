@@ -1,5 +1,19 @@
 = Build your containers
 
+To execute scenarios written in YAML or JSON, you do not need to build any image: the
+xref:get-started/qalipsis-image.adoc[QALIPSIS image] `ghcr.io/qalipsis/qalipsis` contains QALIPSIS and all its plugins.
+Mount your scenarios in its folder `/app/scenarios`, or derive it to embed them:
+
+[source,dockerfile]
+----
+FROM ghcr.io/qalipsis/qalipsis:latest
+COPY scenarios/ /app/scenarios/
+COPY config/ /app/config/
+----
+
+[#_images_of_your_kotlin_projects]
+== Images of your Kotlin projects
+
 Docker images from QALIPSIS work like prepared installations that you can amend with your own scenarios and configuration.
 
 Four images are available on the Docker hub free to all QALIPSIS users: 
@@ -13,7 +27,7 @@ Four images are available on the Docker hub free to all QALIPSIS users:
 * `qalipsis-oss-web:<version|latest>` contains the GUI.
 
 
-== Prepare the images
+=== Prepare the images
 While the images available on the Docker hub are ready to use, empty standalone and factory images cannot do much for you.
 
 You can add your own scenarios and dependencies as for an xref:up-and-running/amendable.adoc[amendable installation], with the following Docker file:
@@ -27,7 +41,7 @@ COPY build/install/<your-project>/lib/ /app/libs/
 
 The folder `build/install/<your-project>/lib` is created by the Gradle task `installDist` of your project.
 
-== Where can you use the images?
+=== Where can you use the images?
 All of the images are tested to run as https://www.docker.com/[Docker], https://kubernetes.io/[Kubernetes] or https://www.redhat.com/en/technologies/cloud-computing/openshift[OpenShift] containers and can be configured with additional program arguments or a mounted configuration file.
 
 Refer to the official documentation for each platform to learn how to attach a configuration file and arguments to the execution of QALIPSIS.

@@ -1,0 +1,183 @@
+= Run YAML scenarios with the QALIPSIS image [.badge.oss]## ##
+
+The QALIPSIS image is the fastest way to start with QALIPSIS: it contains QALIPSIS and all its plugins, ready to
+execute xref:develop-scenarios/declarative-scenarios.adoc[declarative scenarios] written in YAML or JSON.
+You need nothing but https://docs.docker.com/get-docker/[Docker, window=_blank]: no Java, no Gradle, no compilation.
+
+[source,shell]
+----
+docker pull ghcr.io/qalipsis/qalipsis:latest
+----
+
+== Content of the image
+
+* QALIPSIS with the head, the factory and the web application, to run the campaigns in standalone or in a cluster.
+* All the xref:plugins/plugins.adoc[plugins of QALIPSIS].
+* The clients of the brokers of the xref:plugins/jakarta-ee.adoc[Jakarta EE messaging plugin]: ActiveMQ, Artemis, AMQP
+(Qpid JMS) and Amazon SQS. See <<_clients_of_the_messaging_brokers>>.
+
+The tags of the image are:
+
+* `<version>`, for example `0.19.a`, for a given version of QALIPSIS and its plugins;
+* `latest`, for the latest released version;
+* `snapshot`, for the version in development.
+
+The image runs on the `amd64` and `arm64` architectures.
+
+== Execute a first scenario
+
+. Create a folder `scenarios` and save the following scenario in the file `scenarios/hello.yaml`:
++
+[source,yaml]
+----
+qalipsis: 1
+scenario:
+  name: hello
+  minionsCount: 10
+  profile:
+    regular: { periodMs: 500, minionsCountProLaunch: 5 }
+load:
+  - netty.http:
+      connect: { url: "https://qalipsis.io" }
+      request: /
+  - verify:
+      that: input.response.statusCode == 200
+----
+. Execute it:
++
+[source,shell]
+----
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest --autostart
+----
+
+QALIPSIS loads all the files with the extension `yaml`, `yml` or `json` of the folder `/app/scenarios` of the
+container, starts a campaign with all their scenarios, displays the report in the console and stops.
+The exit code is `0` when the campaign succeeds, which lets you use the same command in a CI/CD pipeline.
+
+To go further step by step, follow the tutorial xref:tutorials/quickstart-testing-rest-api.adoc[Test a REST API].
+
+== Verify the scenarios
+
+The option `--validate` loads and verifies the scenarios without running any campaign. The errors mention the file,
+the line and the column of the faulty value:
+
+[source,shell]
+----
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest --validate
+----
+
+The option `--step-types` lists the types of steps that the scenarios can use:
+
+[source,shell]
+----
+docker run --rm ghcr.io/qalipsis/qalipsis:latest --step-types
+----
+
+== Configure the execution
+
+The configuration is passed as for any xref:up-and-running/execute-qalipsis.adoc[execution of QALIPSIS]:
+
+* with the option `-c` or `--configuration`, for example to set the
+xref:develop-scenarios/declarative-scenarios.adoc#_configuration_properties[configuration properties] of a scenario:
++
+[source,shell]
+----
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest \
+  --autostart -c shop.url=https://shop.test.example.com -c campaign.minions-factor=2
+----
+* with environment variables, the secrets above all, for example `-e QALIPSIS_SECRETS_SHOP_API_TOKEN=...`;
+* with a configuration file `qalipsis.yml` in the folder `/app/config` of the container:
++
+[source,shell]
+----
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" -v "$(pwd)/config:/app/config:ro" \
+  ghcr.io/qalipsis/qalipsis:latest --autostart
+----
+
+See xref:up-and-running/configuration/provide-configuration.adoc[Provide configuration] for all the means.
+
+The image also accepts the following environment variables:
+
+[cols="1,1,3", options="header"]
+|===
+| Variable | Default | Description
+
+| `QALIPSIS_MAX_HEAP`
+| `2g`
+| Maximal size of the memory heap of the JVM.
+
+| `QALIPSIS_MIN_HEAP`
+| `512m`
+| Initial size of the memory heap of the JVM.
+
+| `JAVA_OPTS`
+|
+| Additional options of the JVM.
+
+| `LOGGING_LEVEL`
+| `INFO`
+| Level of the logs in the console.
+|===
+
+== Reach the tested system
+
+QALIPSIS runs in a container: `localhost` is the container itself, not your machine.
+
+* To test a service running on your machine, use the host name `host.docker.internal`. On Linux, add the option
+`--add-host=host.docker.internal:host-gateway` to `docker run`.
+* To test a service started with Docker Compose, add QALIPSIS to the same file and use the name of the service, as
+in the tutorial xref:tutorials/quickstart-testing-rest-api.adoc[Test a REST API].
+* Remote services are reached with their usual address.
+
+== Use the web interface
+
+The option `--gui` starts the web interface instead of a campaign: publish its port `8400` and open
+http://localhost:8400 in your browser.
+
+[source,shell]
+----
+docker run --rm -p 8400:8400 -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest --gui
+----
+
+See xref:gui/gui.adoc[GUI] to start and follow the campaigns from the browser.
+
+== Run a cluster
+
+The same image runs the head and the factories of a xref:up-and-running/advanced-deployment-modes/cluster.adoc[cluster]:
+pass the role `head` or `factory` as the first argument, and mount the scenarios in the factories.
+
+[source,shell]
+----
+docker run --rm ghcr.io/qalipsis/qalipsis:latest head --autostart <command-line-arguments>
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest factory <command-line-arguments>
+----
+
+The cluster requires the shared infrastructure described in
+xref:up-and-running/advanced-deployment-modes/cluster.adoc[Cluster].
+
+[#_clients_of_the_messaging_brokers]
+== Clients of the messaging brokers
+
+The image contains the Jakarta flavours of the clients of the brokers: ActiveMQ (`activemq-client-jakarta`), Artemis
+(`artemis-jakarta-client`), AMQP (`qpid-jms-client` 2.x) and Amazon SQS (`amazon-sqs-java-messaging-lib` 2.1.x).
+The steps `jakarta.*` work with them out of the box.
+
+The javax and Jakarta flavours of the clients of ActiveMQ and Artemis cannot be used together. To use the steps
+`jms.*`, derive the image and replace these clients by their javax flavours (`activemq-client`,
+`artemis-jms-client`, `qpid-jms-client` 1.x, `amazon-sqs-java-messaging-lib` 2.0.x).
+
+The clients of IBM MQ are not distributed with the image, because of their license. Add them to the folder
+`/app/libs` of the container, either by mounting them, or by deriving the image:
+
+[source,dockerfile]
+----
+FROM ghcr.io/qalipsis/qalipsis:latest
+COPY com.ibm.mq.jakarta.client-9.4.5.1.jar /app/libs/
+----
+
+== When to use another approach
+
+* To write the scenarios from your browser and run them without installing anything, use
+xref:get-started/cloud-quickstart.adoc[QALIPSIS Cloud].
+* To code scenarios in Kotlin, with your own logic and libraries, see
+xref:get-started/developers.adoc[Kotlin DSL for developers].

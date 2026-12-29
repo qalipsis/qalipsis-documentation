@@ -1,8 +1,15 @@
 = Execute QALIPSIS
 
-== Bootstrap project
+QALIPSIS can be executed in several forms:
 
-We encourage you to use the xref::get-started/bootstrap.adoc[bootstrap project] in order to simplify the creation of executable QALIPSIS projects.
+* the xref:get-started/qalipsis-image.adoc[QALIPSIS image], which contains QALIPSIS and all its plugins, to execute
+scenarios in YAML or JSON with nothing to install but Docker. *We recommend it to start with QALIPSIS.*
+* the Java archive, the distribution archive or the Docker image of your own Kotlin project, created with the
+xref:get-started/developers.adoc[bootstrap project and the Gradle plugin].
+
+The command line arguments described in this page are the same for all the forms. The examples use the Java archive
+of a project, `java -jar my-project-qalipsis.jar`: with the QALIPSIS image, replace it with
+`docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest`.
 
 == General considerations
 
@@ -11,6 +18,19 @@ Starting QALIPSIS does not mean that a test campaign will immediately start. By 
 If you want to start a test campaign immediately after starting QALIPSIS, you can use the `--autostart` option and optionally specify the scenarios to run combined with `--scenarios` or `-s` when not all the present scenarios should be executed. This option allows you to pass a comma-separated list of scenarios or patterns of scenarios to run.
 
 You can read more about it in a later section.
+
+== Start QALIPSIS from the QALIPSIS image [.badge.oss]## ##
+
+Mount the folder of your scenarios in `/app/scenarios`, and optionally your configuration in `/app/config`, then
+pass the command line arguments after the name of the image:
+
+[source,shell]
+----
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" -v "$(pwd)/config:/app/config:ro" ghcr.io/qalipsis/qalipsis:latest <command-line-arguments>
+----
+
+The scenarios of `/app/scenarios` are loaded at start, without the option `--scenario-file`.
+See xref:get-started/qalipsis-image.adoc[] for all the details.
 
 == Start QALIPSIS from the Java Archive [.badge.oss]## ##[.badge.commercial]## ##
 
@@ -50,9 +70,9 @@ bin\<my-project> <command-line-arguments>
 
 The archive contains default configuration files in the `config` folder that you can modify to suit your needs. You can also provide your own configuration as explained in the xref:up-and-running/configuration/configure-qalipsis.adoc[Configure QALIPSIS] section.
 
-== Start QALIPSIS from the Docker image [.badge.oss]## ##[.badge.commercial]## ##
+== Start QALIPSIS from the Docker image of your project [.badge.oss]## ##[.badge.commercial]## ##
 
-If you preferred to package your QALIPSIS project as a Docker image, you can start QALIPSIS using the following command, where <command-line-arguments> are the arguments you want to pass to QALIPSIS
+If you preferred to package your Kotlin QALIPSIS project as a Docker image, you can start QALIPSIS using the following command, where <command-line-arguments> are the arguments you want to pass to QALIPSIS
 
 [source,shell]
 ----
@@ -170,12 +190,16 @@ java -jar my-project-qalipsis.jar --autostart -f checkout.yaml --scenario-file-o
 
 The option `--scenarios` or `-s` applies to all the scenarios, whether they come from the files or from the executable.
 
-When you use the Docker image, mount the directory of the files into the container and pass its path in the container:
+When you use the xref:get-started/qalipsis-image.adoc[QALIPSIS image], mount the directory of the files in the folder
+`/app/scenarios` of the container: its files are loaded without the option `--scenario-file`.
 
 [source,shell]
 ----
-docker run --rm -it -v $(pwd)/scenarios:/scenarios <your-image-name>:<your-image-tag> --autostart -f /scenarios
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest --autostart
 ----
+
+To load files from another folder of the container, combine `--scenario-file` with `--scenario-file-only`, otherwise
+the scenarios of `/app/scenarios` are loaded twice and QALIPSIS refuses to start.
 
 Both options can also be set in the xref:up-and-running/configuration/provide-configuration.adoc[configuration]:
 

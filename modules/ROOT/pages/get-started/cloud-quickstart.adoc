@@ -10,10 +10,9 @@ You will:
 
 == Prerequisites
 
-* A QALIPSIS Cloud account. Open https://qalipsis.io/pricing[https://qalipsis.io/pricing, window=_blank] to create a free account or subscribe.
 * A web browser. Nothing has to be installed on your machine.
 
-Sign in at https://app.qalipsis.io[app.qalipsis.io, window=_blank] and select your organization in the bottom left corner of the screen.
+Sign up at https://app.qalipsis.io[app.qalipsis.io, window=_blank].
 
 == Write your scenario
 

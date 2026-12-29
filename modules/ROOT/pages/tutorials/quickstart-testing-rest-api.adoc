@@ -1,43 +1,43 @@
-= Testing a REST API with QALIPSIS
+= Test a REST API with QALIPSIS
 
-In this quickstart guide, you will learn how to test a very simple echo-like HTTP service using QALIPSIS.
+In this quickstart guide, you will test a very simple echo-like HTTP service with a scenario written in YAML and
+executed with the xref:get-started/qalipsis-image.adoc[QALIPSIS image]. You need nothing but Docker.
+
+TIP: Developers who prefer coding their scenarios in Kotlin can follow the
+xref:tutorials/quickstart-testing-rest-api-kotlin.adoc[Kotlin version of this tutorial].
 
 == Before you get started
+
 Before starting, you need:
 
 * A general understanding of the xref:core-concepts.adoc[QALIPSIS Core Concepts].
-* Java 11 SDK or above installed on your system.
-* Docker installed on your system.
+* https://docs.docker.com/get-docker/[Docker, window=_blank] with Docker Compose installed on your system.
 
-
-== What this guide covers 
+== What this guide covers
 
 This guide will take you through the following steps for testing a simple HTTP service:
 
-. Start an HTTP server and a docker environment for the project.
-. Create a project.
-. Configure a scenario.
-.. Configure the scenario basics  
+. Start the HTTP server and prepare QALIPSIS with Docker Compose.
+. Write a scenario in YAML.
+.. Configure the scenario basics.
 .. Add steps to the scenario.
-... An `HTTP` step to send requests to the server.
-... A `verify` step that asserts that the server's response is matches the expectations and to verify the server's responsiveness.
-... An `HTTP WITH` step that reuses the HTTP connection to send further requests.
-... A second `assertion` step to verify the server's responses and responsiveness.
-. Execute the scenario using https://docs.gradle.org/current/userguide/what_is_gradle.html[Gradle] and view the report.
-. Create a Java archive of your project so that you can transport it as needed and run it anywhere.
-. <<Enable event logging>> to allow you to view errors in the report.
+... A `netty.http` step to send requests to the server.
+... A `verify` step that asserts that the server's response matches the expectations and verifies the server's
+responsiveness.
+... A `netty.httpWith` step that reuses the HTTP connection to send further requests.
+... A second `verify` step to verify the server's responses and responsiveness.
+. Verify and execute the scenario, and read the report.
+. <<Enable event logging>> to view the details of the errors.
 
-The scenario can be written in YAML or in Kotlin: select your format in the tabs of the examples. See xref:get-started/yaml-or-kotlin.adoc[] to choose.
+== Start the HTTP server and prepare QALIPSIS
 
-== Start an HTTP server and a docker environment
-
-. Create a file named `docker-compose.yml` in your working directory with the following content:
+. In an empty working directory, create the folders `scenarios`, `config` and `logs`.
+. Create a file named `docker-compose.yml` with the following content:
 +
 [source,yaml]
 ----
-version: '3.5'
 services:
-  http-punching-ball:
+  http-punching-ball: # <1>
     image: aerisconsulting/http-punching-ball
     command:
       - "--https=true"
@@ -45,50 +45,34 @@ services:
       - "--ssl-cert=http-server.crt"
     ports:
       - "18080:8080"
-      - "18443:8443"   
-----
-. Start the created docker environment with the command `docker compose up -d`.
+      - "18443:8443"
 
-== Create a project
-Start by creating a new project using the xref:get-started/bootstrap.adoc[QALIPSIS bootstrap project].
-
-. Configure the project to use the plugins you need for your 
-scenario:
-+
-[source,kotlin,linenumbers]
+  qalipsis: # <2>
+    image: ghcr.io/qalipsis/qalipsis:latest
+    profiles: [ "test" ] # <3>
+    depends_on: [ http-punching-ball ]
+    volumes:
+      - ./scenarios:/app/scenarios:ro # <4>
+      - ./config:/app/config:ro # <5>
+      - ./logs:/app/logs # <6>
 ----
-qalipsis {
-    plugins {
-        apacheKafka()
-        netty()
-        elasticsearch()
-        influxDb()
-    }
-}
-----
-. Add the dependencies for the data assertions.
-+
-[source,kotlin,linenumbers]
-----
-dependencies{
-    implementation("com.willowtreeapps.assertk:assertk:0.+")
-}
-----
-. Reload the Gradle project if your IDE or editor provides this functionality.
-. Rename the file `src/main/kotlin/my/bootstrap/MyBootstrapScenario.kt` to better represent your project.
-. Rename the docker images in the docker {} area as appropriate for your project.
+<1> The HTTP server to test.
+<2> QALIPSIS, with all its plugins.
+<3> QALIPSIS is not started with the server, but on demand for each execution.
+<4> The scenarios of the folder `scenarios` are loaded by QALIPSIS at start.
+<5> The configuration of QALIPSIS, used later in this guide.
+<6> The folder where QALIPSIS writes the files of the events, used later in this guide.
+. Start the HTTP server with the command `docker compose up -d`.
 
-== Configure a scenario
-=== Edit the scenario skeleton
-. Open the downloaded project archive in your IDE.
-. Edit the file that you renamed above or, for a scenario in YAML, create the file `src/main/resources/scenarios/quickstart.yaml`. The files of this folder are packaged with the project and loaded automatically.
+In the network of Docker Compose, QALIPSIS reaches the server with the name of its service:
+`http://http-punching-ball:8080`.
 
-The scenario skeleton should be displayed:
+== Write the scenario
 
-[tabs]
-======
-YAML / JSON::
-+
+=== Create the scenario skeleton
+
+Create the file `scenarios/quickstart.yaml` with the following content:
+
 [source,yaml]
 ----
 qalipsis: 1
@@ -96,36 +80,16 @@ scenario:
   name: quickstart
   minionsCount: 1
 load:
-  - pipe:
 ----
 
-Kotlin::
-+
-[source,kotlin,linenumbers]
-----
-package quickstart
-import io.qalipsis.api.annotations.Scenario
-class Quickstart{
-    @Scenario("quickstart")
-    fun quickstart() {
-        scenario {
-            minionsCount = 1
-            profile {
-            }
-        }
-    .start()
-    }
-}
-----
-======
+The section `scenario` describes the scenario itself; the list `load` contains the steps executed by each minion, in
+their order of execution. See xref:develop-scenarios/declarative-scenarios.adoc[Declarative scenarios] for all the
+rules of the files.
 
 === Configure the scenario basics
+
 Configure the scenario to inject 10,000 minions at a rate of 100 minions every 500 ms.
 
-[tabs]
-======
-YAML / JSON::
-+
 [source,yaml]
 ----
 scenario:
@@ -135,40 +99,22 @@ scenario:
     regular: { periodMs: 500, minionsCountProLaunch: 100 }
 ----
 
-Kotlin::
-+
-[source,kotlin,linenumbers]
-----
-        scenario {
-            minionsCount = 10000
-            profile {
-                regular(periodMs = 500, minionsCountProLaunch = 100)
-            }
-        }
-        .start()
-----
-======
 === Add steps to the scenario
-Add and configure steps within the scenario that will send an HTTP request to the server and verify that the server's response is as expected.
 
-In YAML, the steps are the items of the list `load`, in the order of their execution. The HTTP steps are provided by the xref:plugins/netty.adoc[Netty plugin], with the type `netty.http`.
+Add and configure the steps that send an HTTP request to the server and verify that its response is as expected.
+The HTTP steps are provided by the xref:plugins/netty.adoc[Netty plugin], with the type `netty.http`.
 
 ==== Send an HTTP request
 
-Add an `http` step to the scenario that will send a POST request to the server.
+Add a `netty.http` step that sends a POST request to the server.
 
-[tabs]
-======
-YAML / JSON::
-+
---
 [source,yaml]
 ----
 load:
   - netty.http: # <1>
       name: quickstart-http-post # <2>
       connect: # <3>
-        url: http://localhost:18080
+        url: http://http-punching-ball:8080
         version: HTTP_1_1
       request: # <4>
         method: POST
@@ -176,58 +122,15 @@ load:
         body: Hello World!
         contentType: text/plain
 ----
-<1> Adds an `http` step of the `netty` namespace at the beginning of the chain under load.
-<2> Gives the `http` step a name.
+<1> Adds an `http` step of the `netty` namespace at the beginning of the steps under load.
+<2> Gives the step a name.
 <3> Configures the HTTP connection to the server.
 <4> Configures the HTTP request (HTTP method, path and body) that will be sent to the server.
---
-
-Kotlin::
-+
---
-[source,kotlin]
-----
-        .start()  <1>
-        .netty()  <2>
-        .http {   <3>
-            name = "quickstart-http-post"  <4>
-            connect {   <5> 
-                url("http://localhost:18080")
-                version = HttpVersion.HTTP_1_1
-            }
-            request { _,_ ->  <6>
-                    SimpleHttpRequest(HttpMethod.POST, "/echo").body(  
-                    "Hello World!",
-                    HttpHeaderValues.TEXT_PLAIN
-                    )
-            }
-            report {
-                reportErrors = true  <7>
-            }
-        }
-----
-<1> Specifies the starting point for load injection.
-<2> Accesses the `netty` namespace.
-<3> Calls the the `http` operator
-<4> Gives the `http` step a name.
-<5> Configures the HTTP connection to the server.
-<6> Configures the HTTP request (HTTP method, path and body) that will be sent to the server.
-<7> Enables reporting of errors for the `http` step.
---
-======
-
-==== Execute the scenario
-Execute the scenario using Gradle: `./gradlew run`. This allows you to observe requests logged by the HTTP server. However, it does not verify that the server is returning what you expect.
-
-// [ insert screen shot here of the report]
 
 ==== Verify the server's response
-To verify that the server is returning what you expect, add a `verify` step to the scenario, just after the `http` step.
-[tabs]
-======
-YAML / JSON::
-+
---
+
+To verify that the server returns what you expect, add a `verify` step just after the `netty.http` step.
+
 [source,yaml]
 ----
 load:
@@ -242,63 +145,20 @@ load:
         && input.meters.timeToFirstByte <= duration('1s')
         && input.meters.timeToLastByte <= duration('2s')
 ----
-<1> Place holder for the http step (`quickstart-http-post`) configuration parameters.
-<2> Verifies that the HTTP status of the response is `OK` (200), that the body of the response contains the string ("Hello World!") sent in the request, and the durations of the response.
---
-
-Kotlin::
-+
---
-[source,kotlin,linenumbers ]
-----
-        .start()
-        .netty()
-        .http {  // <1>
-            // ...
-        }
-        .verify { result ->
-            assertSoftly {     
-                result.asClue {
-                    it.response shouldNotBe null
-                    it.response!!.asClue { response ->
-                        response.status shouldBe HttpResponseStatus.OK  // <2>  
-                        response.body shouldContainOnlyOnce "Hello World!"  // <3>
-                        response.body shouldContainOnlyOnce "POST"
-                    }
-                    it.meters.asClue { meters ->
-                        meters.timeToFirstByte!! shouldBeLessThanOrEqualTo Duration.ofSeconds(1)
-                        meters.timeToLastByte!! shouldBeLessThanOrEqualTo Duration.ofSeconds(2)
-                    }
-                }
-            }
-        }.configure {
-            name = "verify-post" // <3>
-        }
-----
-<1> Place holder for the http step (`quickstart-http-post`) configuration parameters.
-<2> Verifies that the HTTP status of the response is `OK`; the step uses `io.netty.handler.codec.http.HttpResponseStatus` for the verification.
-<3> Verifies that the body of the response contains the string  ("Hello World!") sent in the request.
---
-======
-
-At this point, if you execute the updated scenario, a log file will display showing the status of each response and confirmation that that server is posting the "Hello World!" string.
-
-// [ insert a screen shot of results ]
+<1> Place holder for the configuration of the step `quickstart-http-post`.
+<2> Verifies that the HTTP status of the response is `OK` (200), that the body of the response contains the string
+("Hello World!") sent in the request, and the durations of the response. The condition is an
+xref:develop-scenarios/expression-language.adoc[expression].
 
 ==== Reuse the HTTP connection
+
 You can strengthen the relevance of your test by:
 
-. Adding an `httpWith` step to the scenario that reuses the original HTTP connection (`quickstart-http-post`).
+. Adding a `netty.httpWith` step that reuses the connection of the step `quickstart-http-post`.
 +
-The same minions that passed through  the first `http` step  will pass through  the  `httpWith` step.
-
+The same minions that passed through the first `netty.http` step will pass through the `netty.httpWith` step.
 . Adding a second `verify` step to assert that the response from the server is as expected.
 
-[tabs]
-======
-YAML / JSON::
-+
---
 [source,yaml]
 ----
   - verify:
@@ -316,146 +176,142 @@ YAML / JSON::
         && input.meters.timeToLastByte <= duration('200ms')
 ----
 <1> Adds an `httpWith` step of the `netty` namespace.
-<2> Specifies the previous `http` step whose connection is reused ("quickstart-http-post").
+<2> Specifies the previous `http` step whose connection is reused (`quickstart-http-post`).
 <3> Verifies the status, the body and the durations of the response.
---
 
-Kotlin::
-+
---
-[source,kotlin,linenumbers ]
+The complete file is:
+
+[source,yaml]
 ----
-...
-            configure {  
-                name = "verify-post"
-            }
-            .netty()  // <1>
-            .httpWith("quickstart-http-post") {  // <2>
-                report {
-                    reportErrors = true
-                }
-                request { _, _ ->
-                    SimpleHttpRequest(HttpMethod.PATCH, "/echo").body(
-                        "Hello World!",
-                        HttpHeaderValues.TEXT_PLAIN
-                    )
-                }
-            }.verify { result ->
-                assertSoftly {
-                    result.asClue {
-                        it.response shouldNotBe null
-                        it.response!!.asClue { response ->
-                            response.status shouldBe HttpResponseStatus.OK // <3>
-                            response.body shouldContainOnlyOnce "Hello World!" <4>
-                        }
-                        it.meters.asClue { meters ->
-                            meters.timeToFirstByte!! shouldBeLessThanOrEqualTo Duration.ofMillis(100)
-                            meters.timeToLastByte!! shouldBeLessThanOrEqualTo Duration.ofMillis(200)
-                        }
-                    }
-                }
-            }.configure {
-                name = "verify-patch"
-            }
+qalipsis: 1
+scenario:
+  name: quickstart
+  minionsCount: 10000
+  profile:
+    regular: { periodMs: 500, minionsCountProLaunch: 100 }
+load:
+  - netty.http:
+      name: quickstart-http-post
+      connect:
+        url: http://http-punching-ball:8080
+        version: HTTP_1_1
+      request:
+        method: POST
+        uri: /echo
+        body: Hello World!
+        contentType: text/plain
+  - verify:
+      name: verify-post
+      that: >-
+        input.response.statusCode == 200
+        && input.response.body.contains('Hello World!')
+        && input.response.body.contains('POST')
+        && input.meters.timeToFirstByte <= duration('1s')
+        && input.meters.timeToLastByte <= duration('2s')
+  - netty.httpWith:
+      step: quickstart-http-post
+      request: { method: PATCH, uri: /echo, body: Hello World!, contentType: text/plain }
+  - verify:
+      name: verify-patch
+      that: >-
+        input.response.statusCode == 200
+        && input.response.body.contains('Hello World!')
+        && input.meters.timeToFirstByte <= duration('100ms')
+        && input.meters.timeToLastByte <= duration('200ms')
 ----
-<1> Accesses the `netty` namespace.
-<2> Calls the `httpWith` operator and specifies the previous `http` connection to reuse ("quickstart-http-post").
-+
-Note that there is no need to specify parameters for the`httpWith` connection since it reuses the parameters from the previous `http` connection.
-<3> Verifies that the HTTP status of the response is `OK`; the step uses `io.netty.handler.codec.http.HttpResponseStatus` for the verification.
-<4> Verifies that the body of the response contains the string  ("Hello World!") sent in the request.
---
-======
 
-=== Execute the scenario
-Execute your updated scenario as a Gradle project.
+== Verify and execute the scenario
 
-A couple of seconds after execution, a report (similar to the one below) will display on your console.
-```
-============================================================
-=====================  CAMPAIGN REPORT =====================
-============================================================   
+=== Verify the scenario
 
-Campaign...........................quickstart-http-4fb6244cd3
-Start..............................2022-03-30T16:41:02.597973Z
-End................................2022-03-30T16:41:53.411602Z
-Duration...........................50 seconds 
-Configured minions.................10000
-Completed minions..................10000
-Successful steps executions........39832
-Failed steps executions............42
-Status.............................FAILED
-   
-        
-
-=====================  SCENARIO REPORT =====================
-Scenario...........................quickstart-http
-Start..............................2022-03-30T16:41:02.597973Z
-End................................2022-03-30T16:41:53.411602Z
-Duration...........................50 seconds 
-Configured minions.................10000
-Completed minions..................10000
-Successful steps executions........39832
-Failed steps executions............42
-Status.............................FAILED
-Messages:
-- ERROR:  step 'quickstart-http-post' - "Success: 9958, Execution errors: 42"
-- INFO:   step 'verify-post' - "Success: 9958, Failures (verification errors): 0, Errors (execution errors): 0"
-- INFO:   step '_622niod959' - "Success: 9958, Execution errors: 0"
-- ERROR:  step 'verify-patch' - "Success: 9926, Failures (verification errors): 32, Errors (execution errors): 0"
-        
-```
-* Note that the information for the whole campaign as well as for each scenario is displayed.
-* In the example above, there are errors, which explains why the execution failed.
-* To understand the errors, refer to  <<Enable event logging,Enable Event Logging>> .
-
-=== Create an archive of your scenario
-Execute the statement `./gradlew assemble`.
-
-A JAR archive ending with `-qalipsis.jar` is created in the folder `build/libs`.
-This archive contains all dependencies and is self-sufficient to execute your scenario on any machine with a Java Runtime Environment installed.
-
-To execute your scenario:
-
-. Open a terminal and navigate to the folder where the JAR archive is stored.
-. Move the JAR  archive out of the `build` folder; this will avoid accidental deletion of the archive.
-. Execute the command `java -jar quickstart-<your-version>-qalipsis.jar`.
-
-A scenario in YAML or JSON can also be changed and executed without assembling the project again: pass its file at start-up with the option `-f`, and verify it beforehand with the option `--validate`:
+Verify the scenario without executing it:
 
 [source,shell]
 ----
-java -jar quickstart-<your-version>-qalipsis.jar -f quickstart.yaml --scenario-file-only --validate
-java -jar quickstart-<your-version>-qalipsis.jar --autostart -f quickstart.yaml --scenario-file-only
+docker compose run --rm qalipsis --validate
 ----
 
-See xref:develop-scenarios/declarative-scenarios.adoc[Declarative scenarios] and xref:up-and-running/execute-qalipsis.adoc#_scenario_files_standalone_and_factory_only[Scenario files] for more details.
+QALIPSIS lists the valid scenarios, or displays the errors with the file, the line and the column of the faulty
+value, for example `quickstart.yaml:12:9: ...`.
 
-=== Enable event logging 
-In the current directory, create a folder called `config`.
-In this new folder, create a file called `qalipsis.yml` with the following content:
+=== Execute the scenario
+
+Execute the scenario:
+
+[source,shell]
+----
+docker compose run --rm qalipsis --autostart
+----
+
+The option `--autostart` starts a campaign with all the loaded scenarios as soon as QALIPSIS is ready, then stops
+QALIPSIS once the campaign is complete. During the campaign, a live report displays in the console the progress of the
+minions and the successes and failures of each step; it remains displayed at the end of the campaign.
+
+The command exits with the code `0` when the campaign succeeds. When some steps fail, for example when the responses
+are slower than expected, the campaign fails and the command exits with another code: you can use it as is in a
+CI/CD pipeline.
+
+You can change the scenario and execute it again immediately: there is nothing to compile or package.
+
+=== Adapt the load
+
+Without changing the file, you can change the load of a campaign with the configuration:
+
+[source,shell]
+----
+docker compose run --rm qalipsis --autostart -c campaign.minions-factor=0.1 -c campaign.speed-factor=2
+----
+
+* `campaign.minions-factor` multiplies the count of minions of the scenarios: 1,000 minions instead of 10,000 here.
+* `campaign.speed-factor` multiplies the speed of the injection of the minions.
+
+See xref:up-and-running/execute-qalipsis.adoc#_autostart_cluster_and_standalone[Autostart] for the other options.
+
+== Enable event logging
+
+To see the details of the failures, enable the logging of the events: create the file `config/qalipsis.yml` with
+the following content.
 
 [source,yaml]
 ----
 events:
-  root: warn
+  root: warn # <1>
   export:
     slf4j:
       enabled: true
+
+logging:
+  events:
+    path: logs/qalipsis-events.log # <2>
+----
+<1> Logs the events with the severity WARN and higher, such as the failed verifications.
+<2> Writes them into the folder `logs` mounted in the container.
+
+QALIPSIS reads the file from the folder `/app/config` mounted in its container. At the next execution, the events are
+written to the file `logs/qalipsis-events.log` of your working directory.
+
+For example, a failed verification is logged as:
+
+----
+2026-12-28T17:27:37.800Z  WARN --- step.assertion.failure;The condition `input.meters.timeToFirstByte <= duration('100ms')` is not satisfied;campaign=...,scenario=quickstart,step=verify-patch,...
 ----
 
-This enables the logging of the events with severity WARN and higher to a file called `qalipsis-events.log`.
+The pertinent parts of the event are:
 
-The `qalipsis-events.log` contains a contains the details of the individual failed assertions.
+* The exact instant when the failed assertion occurred.
+* The reason for the failure: the condition that is not satisfied.
+* The campaign, the scenario (`quickstart`) and the verification step (`verify-patch`) where the failed assertion
+occurred.
 
-For example, the details of a failed assertion may be displayed as:
-```
-2022-03-31T06:33:55.937Z  WARN --- step.assertion.failure;io.qalipsis.plugins.netty.tcp.ConnectionAndRequestResult@1e869276
-```
+== Clean up
 
-The pertinent parts of the above message are:
+Stop the HTTP server with the command `docker compose down`.
 
-* The exact instant when the failed assertion occurred:`2022-03-31T06:33:55`.
-* The reason for the failure: `PT0.10696475S should be < PT0.1S` (the durations are displayed in the ISO-8601 format).
-* The campaign (`quickstart-campaign-4d39026fd7`), scenario (`quickstart-http`), and verification step (`verify-patch`) where the failed assertion occurred.
+== Next steps
 
+* Make the scenario configurable with xref:develop-scenarios/declarative-scenarios.adoc#_configuration_properties[configuration properties],
+for example the URL of the server.
+* Discover the xref:develop-scenarios/steps.adoc[steps of QALIPSIS] and the xref:plugins/plugins.adoc[plugins] for
+the other technologies.
+* Learn more about the xref:get-started/qalipsis-image.adoc[QALIPSIS image].
+* Run the same scenario from your browser with xref:get-started/cloud-quickstart.adoc[QALIPSIS Cloud].

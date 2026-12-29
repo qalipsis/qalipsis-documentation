@@ -26,15 +26,15 @@ Using the Command Line Interface (CLI) or the Gradle plugin, you can automatical
 === User-friendly operation
 With QALIPSIS you are never far from setting up your next load, performance, and end-to-end test campaign.
 
-Start with the creation of a pre-configured project from https://bootstrap.qalipsis.io[QALIPSIS bootstrap, window=\"_blank\"], then develop code in your IDE.
+Write your scenarios in YAML and execute them with the xref:get-started/qalipsis-image.adoc[QALIPSIS Docker image], which contains QALIPSIS and all its plugins: you need nothing but Docker, and nothing to compile. With QALIPSIS Cloud, you write and run them from your browser.
 
-QALIPSIS provides a Gradle plugin to simplify the configuration, packaging and deployment of your scenarios to your on-premise installation or QALIPSIS Cloud.
+You do not need to be a developer or a master in the technology that you want to test: the declarative scenarios describe the steps and their configuration, with simple expressions for the values computed at runtime.
 
-You do not need to be a Kotlin expert or a master in the technology that you want to test. QALIPSIS DSL is a meta-language that most users can learn within minutes and it provides the means to execute all of the operations in your scenarios.
+Developers can also code their scenarios in Kotlin with the QALIPSIS DSL, starting from a pre-configured project from the xref:get-started/bootstrap.adoc[bootstrap project]. QALIPSIS provides a Gradle plugin to simplify the configuration, packaging and deployment of these scenarios to your on-premise installation or QALIPSIS Cloud.
 
 Further documentation and examples guide you through more advanced use cases.
 
-Downloading a ready-to-use project for your IDE is easy with QALIPSIS and allows integration with popular DevOps tools to test your software and track the impact of recent changes.
+The scenarios are plain files that you keep in version control next to your code, and execute in your CI/CD pipelines to test your software and track the impact of recent changes.
 
 === Aggregated assertions
 Aggregated assertions allow you to verify the overall results of a scenario. You can define thresholds to make a test succeed or fail and immediately get insights about the performance and consistency of your tested system.

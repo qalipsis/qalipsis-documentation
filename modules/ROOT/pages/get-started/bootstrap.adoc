@@ -1,5 +1,12 @@
 = Bootstrap project
 
+[NOTE]
+====
+This page is intended for advanced users and developers who code their scenarios in Kotlin, see
+xref:get-started/developers.adoc[Kotlin DSL for developers]. To start with QALIPSIS, prefer the
+xref:get-started/qalipsis-image.adoc[QALIPSIS image] with scenarios written in YAML.
+====
+
 QALIPSIS proposes a bootstrap project to help you get started quickly with your first QALIPSIS project.
 The bootstrap project contains a preconfigured project with a skeleton to develop a scenario.
 
@@ -54,7 +61,7 @@ dependencies{
 ----
 . Rename the file `src/main/kotlin/my/bootstrap/MyBootstrapScenario.kt` to better represent your project and customize its content.
 +
-To write your scenarios in YAML or JSON instead, save them in the folder `src/main/resources/scenarios`, for example `src/main/resources/scenarios/my-scenario.yaml`, and delete the Kotlin file. See xref:get-started/yaml-or-kotlin.adoc[] to choose the format.
+A project can also package scenarios in YAML or JSON, saved in the folder `src/main/resources/scenarios`, for example to combine them with Kotlin scenarios or with your own libraries. To execute YAML scenarios only, the xref:get-started/qalipsis-image.adoc[QALIPSIS image] requires no project.
 . Rename the docker images in the `docker {}` area as appropriate for your project.
 
 == Execute your project

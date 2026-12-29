@@ -5,6 +5,9 @@ QALIPSIS scenarios can be written in two ways:
 * As a *declarative scenario*, in a YAML or JSON file. You describe the configuration and the steps; values computed at runtime are written as expressions.
 * In *Kotlin*, with the QALIPSIS DSL, inside a Gradle project compiled before the execution.
 
+We recommend starting with YAML: the xref:get-started/qalipsis-image.adoc[QALIPSIS image] executes the declarative
+scenarios with nothing to install but Docker. The Kotlin DSL is intended for advanced users and developers.
+
 Both formats create the same scenarios: the minions, the execution profiles, the retry policies and the steps behave identically, and scenarios of both formats can be executed in the same campaign. You can start with one format and add scenarios in the other one later.
 
 The examples of the documentation are given in both formats: select your format once in any example, and it applies to all of them.
@@ -38,7 +41,8 @@ load:
 
 === Pros
 
-* *No compilation*: change a file and execute it again immediately, with the option `-f` at start-up.
+* *Nothing to install but Docker*: the xref:get-started/qalipsis-image.adoc[QALIPSIS image] contains QALIPSIS and all its plugins.
+* *No compilation*: change a file and execute it again immediately.
 * *Readable* by everybody in the team, including the people who do not develop.
 * *Verifiable without execution*: the option `--validate` reports the errors with the file, the line and the column.
 * *Configuration and secrets declared* in the scenario, with types, default values and the masking of the secrets in the logs and events.
@@ -50,7 +54,7 @@ load:
 * No injection of dependencies.
 * The steps of some plugins are not supported yet, such as Mail, Slack, R2DBC and TimescaleDB.
 
-See xref:develop-scenarios/declarative-scenarios.adoc[Declarative scenarios] for the rules of the files.
+See xref:get-started/qalipsis-image.adoc[] to execute them and xref:develop-scenarios/declarative-scenarios.adoc[Declarative scenarios] for the rules of the files.
 
 == Kotlin DSL
 
@@ -85,10 +89,10 @@ fun checkout() {
 
 === Cons
 
-* Knowledge of Kotlin and Gradle is required.
+* Knowledge of Kotlin and Gradle is required, and Java on the machine of the developer.
 * Each change has to be compiled and packaged before the execution.
 
-See xref:get-started/bootstrap.adoc[Bootstrap project] to create a Kotlin project.
+See xref:get-started/developers.adoc[Kotlin DSL for developers] to create a Kotlin project.
 
 == Comparison
 
@@ -103,6 +107,10 @@ See xref:get-started/bootstrap.adoc[Bootstrap project] to create a Kotlin projec
 | Skills required
 | YAML or JSON, simple expressions
 | Kotlin, Gradle
+
+| Tools to install
+| Docker
+| Java, Gradle, an IDE
 
 | Change and execute
 | Immediately, no compilation

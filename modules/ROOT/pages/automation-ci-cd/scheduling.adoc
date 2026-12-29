@@ -18,8 +18,8 @@ In addition to running QALIPSIS manually or scheduling using the REST API or GUI
 
 === Prerequisites
 
-* Read the section about xref:up-and-running/execute-qalipsis.adoc#_start_qalipsis_from_the_java_archive[QALIPSIS as standalone].
-* The `qalipsis` standalone Java archive is accessible and executable.
+* Read the section about xref:up-and-running/execute-qalipsis.adoc[executing QALIPSIS].
+* Docker is installed, to use the xref:get-started/qalipsis-image.adoc[QALIPSIS image] with your scenarios in YAML, or the Java archive of your Kotlin project is accessible and executable.
 * The configuration file `qalipsis.yml` is accessible and properly configured.
 * You have sufficient permissions to edit the CRON jobs (`crontab -e` for the current user, or `sudo crontab -e` for system-wide jobs).
 
@@ -76,6 +76,15 @@ To execute QALIPSIS every 15 minutes (e.g., to monitor production system perform
 [source,bash]
 ----
 */15 * * * * cd /home/eric/qalipsis/my-working-directory && java -jar /home/eric/qalipsis/my-scenario-qalipsis.jar -s the-monitoring-scenario >> /var/log/qalipsis/monitoring.log 2>&1
+----
+
+=== Example: Running the QALIPSIS image
+
+With the xref:get-started/qalipsis-image.adoc[QALIPSIS image], mount the folders of the scenarios and of the configuration:
+
+[source,bash]
+----
+0 2 * * * docker run --rm -v /path/to/scenarios:/app/scenarios:ro -v /path/to/config:/app/config:ro ghcr.io/qalipsis/qalipsis:latest --autostart >> /var/log/qalipsis/cron.log 2>&1
 ----
 
 === Best Practices
