@@ -19,7 +19,7 @@ Namespace in scenario::
 `netty()`
 
 Steps in YAML and JSON::
-`netty.http`, `netty.httpWith`, `netty.closeHttp`, `netty.tcp`, `netty.tcpWith`, `netty.closeTcp`, `netty.udp`, `netty.mqttPublish`, `netty.mqttSubscribe`, defaults `netty`.
+`netty.http`, `netty.httpWith`, `netty.closeHttp`, `netty.httpPoll`, `netty.tcp`, `netty.tcpWith`, `netty.closeTcp`, `netty.udp`, `netty.mqttPublish`, `netty.mqttSubscribe`, defaults `netty`.
 
 Client library::
 Netty: refer to the https://netty.io/[Netty] project.
@@ -34,7 +34,7 @@ The defaults of the plugin are written once in the scenario and apply to the fol
 
 === HTTP steps
 
-The HTTP steps exchange requests and responses with an HTTP server, in https://datatracker.ietf.org/doc/rfc2616[HTTP/1.1] or https://datatracker.ietf.org/doc/rfc7540[HTTP/2]: `http` opens the connection and sends a request, `httpWith` sends further requests with the same connection, and `closeHttp` forces it closed.
+The HTTP steps exchange requests and responses with an HTTP server, in https://datatracker.ietf.org/doc/rfc2616[HTTP/1.1] or https://datatracker.ietf.org/doc/rfc7540[HTTP/2]: `http` opens the connection and sends a request, `httpWith` sends further requests with the same connection, `closeHttp` forces it closed, and `httpPoll` polls an endpoint in the background.
 
 ==== HTTP step
 
@@ -1135,9 +1135,284 @@ Kotlin::
 --
 ======
 
+==== HTTP POLL step
+
+The `httpPoll` step calls an HTTP endpoint repeatedly in the background and provides the records extracted from the responses, to read changes from a REST API like the poll steps of the database plugins.
+
+Ancestor::
+Scenario
+
+Functionality::
+* The `httpPoll` step is a root step: it connects to the server when the campaign starts, sends a request, waits for the poll delay after the response and sends the next request, until the end of the campaign.
+* Each request can be built from the last record received by a former poll, for example to only get the data created after it.
+* The records of each poll are provided as a batch, or one by one when the step is flattened. Each record is received by a single minion: the campaign ends when all the minions have received a record.
+* A poll fails when the connection cannot be established, when the server does not answer in time or when the status of the response is not accepted. The failure is logged in the events and counted in the meters, then the step polls again after the poll delay.
+
+===== Configuration
+
+The options of the connection are the ones of the <<_http_step_configuration,`http` step>>, set in `connect`: the <<_http_defaults,HTTP defaults>> are applied first, then `connect` overrides only the options it sets. The connection is kept open between the polls.
+
+[cols="1", options="header"]
+|===
+| Option
+
+a| *Connection*: Connection to the HTTP server, with the options of the `connect` of the `http` step. +
+*Optional*, defaults to the <<_http_defaults,HTTP defaults>>, or `http://localhost`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+connect:
+  url: https://api.acme.com/api
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+connect {
+    url("https://api.acme.com/api")
+}
+----
+--
+======
+
+a| *Request*: Request sent at each poll, with the options of the request of the `http` step. +
+*Required*. +
+In Kotlin, the block receives the last record received by a former poll, `null` before the first one. Call `deserialize` before `request` to get the record typed. +
+In YAML and JSON, the templates of the request can use the variable `last`, the last record received by a former poll (`null` before the first one), whose value is under `last.value`. The variables `input` and `context` are not available.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+request:
+  uri: /orders
+  parameters: { after: "{{ last == null ? 0 : last.value.id }}" }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+request { last ->
+    simple(HttpMethod.GET, "/orders")
+        .addParameter("after", "${last?.value?.id ?: 0}")
+}
+----
+--
+======
+
+a| *Poll delay*: Delay between the end of a poll and the start of the next one. +
+*Optional*, defaults to 10 seconds.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+pollDelay: 1s
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+pollDelay(Duration.ofSeconds(1))
+----
+--
+======
+
+a| *Deserialization and records*: Conversion of the body of the response, and extraction of the records from the response. +
+*Optional*, defaults to a text body, which is the only record of the poll. +
+In Kotlin, `deserialize` converts the body into the given class, with the first deserializer matching the content type (JSON and XML by default). Its optional block extracts the records from the response; without it, the body is the only record. +
+In YAML and JSON, `deserialize` is `string`, `json` or `bytes`, and `records` is an xref:develop-scenarios/declarative-scenarios.adoc#_expressions[expression] on the variable `response`, which has the properties of the response of the `http` step. Without `records`, the elements of a JSON array are the records, and any other body is the only record.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+deserialize: json
+records: response.body.orders
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.httpPoll { ... }
+.deserialize(OrdersPage::class) { response -> response.body?.orders }
+----
+--
+======
+
+a| *Accepted statuses*: Statuses of the successful responses; the responses with another status are failures. +
+*Optional*, defaults to all the `2xx` statuses. +
+In Kotlin, a predicate on the status. In YAML and JSON, the list of the accepted status codes.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+acceptedStatuses: [ 200, 204 ]
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+acceptStatus { it.code() in setOf(200, 204) }
+----
+--
+======
+
+a| *Flatten*: Provides the records one by one instead of a batch per poll. +
+*Optional*, defaults to `false`.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+flatten: true
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+.httpPoll { ... }
+.flatten()
+----
+--
+======
+
+a| *Monitoring*: Events and meters published by the step. +
+*Optional*, events and meters enabled by default.
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+monitoring: { events: true, meters: true }
+----
+--
+
+Kotlin::
++
+--
+[source,kotlin]
+----
+monitoring { events = true; meters = true }
+----
+--
+======
+|===
+
+===== Output
+
+Without `flatten`, the step provides a batch per poll: `records`, the list of the records, and `meters`, with `fetchedRecords`, `timeToResult` and `receivedBytes`.
+
+With `flatten`, the step provides the records one by one.
+
+Each record contains `value` (the record extracted from the response), `index` (its position in the poll), `receivedAt`, `status` (the status code of the response) and `headers`.
+
+In addition to the meters of the connections and requests of the `http` step, the step publishes the meters `netty-http-poll-received-records`, `netty-http-poll-time-to-response`, `netty-http-poll-successes` and `netty-http-poll-failures`, and the events `netty.http-poll.polling`, `netty.http-poll.success` and `netty.http-poll.failure`.
+
+===== Example
+
+[tabs]
+======
+YAML / JSON::
++
+--
+[source,yaml]
+----
+load:
+  - netty.httpPoll:
+      name: poll-orders
+      connect: { url: "{{ config('shop.url') }}" } # <1>
+      request:
+        uri: /orders
+        parameters: { after: "{{ last == null ? 0 : last.value.id }}" } # <2>
+      pollDelay: 1s # <3>
+      deserialize: json
+      records: response.body.orders # <4>
+      flatten: true # <5>
+  - verify: input.value.quantity > 0 # <6>
+----
+<1> Connects to the URL of the configuration `shop.url`.
+<2> Gets the orders created after the last one received, from the first one at the first poll.
+<3> Waits one second after each response before polling again.
+<4> Extracts the orders from the JSON body.
+<5> Provides the orders one by one.
+<6> Verifies each order.
+--
+
+Kotlin::
++
+--
+[source,kotlin,linenumbers]
+----
+.netty()
+.httpPoll {
+    name = "poll-orders"
+    connect { url("https://shop.acme.com") } <1>
+    pollDelay(Duration.ofSeconds(1)) <2>
+}
+.deserialize(OrdersPage::class) { response -> response.body?.orders } <3>
+.apply {
+    request { last -> <4>
+        simple(HttpMethod.GET, "/orders").addParameter("after", "${last?.value?.id ?: 0}")
+    }
+}
+.flatten() <5>
+.verify { record -> assertThat(record.value.quantity).isGreaterThan(0) } <6>
+----
+<1> Connects to the shop.
+<2> Waits one second after each response before polling again.
+<3> Converts the body and extracts the orders.
+<4> Gets the orders created after the last one received, from the first one at the first poll.
+<5> Provides the orders one by one.
+<6> Verifies each order.
+--
+======
+
 ==== HTTP defaults
 
-The defaults apply to the `http` steps. The steps `httpWith` and `closeHttp` use the connection of their `http` step: only the monitoring applies to `httpWith`. The defaults are written once in the scenario, and the steps can still override them.
+The defaults apply to the `http` and `httpPoll` steps. The steps `httpWith` and `closeHttp` use the connection of their `http` step: only the monitoring applies to `httpWith`. The defaults are written once in the scenario, and the steps can still override them.
 
 [cols="1", options="header"]
 |===
