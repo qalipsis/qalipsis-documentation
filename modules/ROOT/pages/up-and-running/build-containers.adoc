@@ -6,7 +6,7 @@ Mount your scenarios in its folder `/app/scenarios`, or derive it to embed them:
 
 [source,dockerfile]
 ----
-FROM ghcr.io/qalipsis/qalipsis:latest
+FROM ghcr.io/qalipsis/qalipsis:latest-java25
 COPY scenarios/ /app/scenarios/
 COPY config/ /app/config/
 ----

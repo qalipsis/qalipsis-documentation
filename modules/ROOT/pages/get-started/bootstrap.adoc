@@ -27,7 +27,7 @@ If you prefer to use Git, you can clone the bootstrap-project repository from Gi
 
 QALIPSIS uses a Gradle plugin to simplify the creation of new QALIPSIS projects. The Gradle plugin is integrated into the Bootstrap project.
 
-In order to develop with QALIPSIS, you need to have Java 11 or later installed on your system, Java 17 or later when your project is built with Gradle 9. Please refer to the documentation of your operating system to install the Java in the requested version. The versions of Gradle and Kotlin supported by the QALIPSIS Gradle plugin are listed in its xref:get-started/gradle-plugin.adoc#requirements[requirements].
+In order to develop with QALIPSIS, you need to have Java 25 or later installed on your system, and Gradle has to run with it. Please refer to the documentation of your operating system to install the Java in the requested version. The versions of Gradle and Kotlin supported by the QALIPSIS Gradle plugin are listed in its xref:get-started/gradle-plugin.adoc#requirements[requirements].
 
 In order to develop your scenario, we strongly recommend using an IDE such as IntelliJ IDEA or Visual Studio Code where you can install
 the extensions for https://marketplace.visualstudio.com/items?itemName=fwcd.kotlin[Kotlin], https://marketplace.visualstudio.com/items?itemName=redhat.java[Java] and https://marketplace.visualstudio.com/items?itemName=vscjava.vscode-gradle[Gradle].

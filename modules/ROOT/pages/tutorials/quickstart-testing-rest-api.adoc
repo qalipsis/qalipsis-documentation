@@ -48,7 +48,7 @@ services:
       - "18443:8443"
 
   qalipsis: # <2>
-    image: ghcr.io/qalipsis/qalipsis:latest
+    image: ghcr.io/qalipsis/qalipsis:latest-java25
     profiles: [ "test" ] # <3>
     depends_on: [ http-punching-ball ]
     volumes:

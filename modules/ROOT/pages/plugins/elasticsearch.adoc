@@ -251,7 +251,7 @@ Kotlin::
 --
 ======
 
-a| *JSON mapper*: Configuration of the JSON mapper deserializing the documents. In YAML and JSON, this option is not available yet. +
+a| *JSON mapper*: Configuration of the builder of the Jackson `JsonMapper` deserializing the documents. In YAML and JSON, this option is not available yet. +
 *Optional*.
 
 [tabs]
@@ -576,7 +576,7 @@ Kotlin::
 --
 ======
 
-a| *JSON mapper*: Configuration of the JSON mapper deserializing the documents. In YAML and JSON, this option is not available yet. +
+a| *JSON mapper*: Configuration of the builder of the Jackson `JsonMapper` deserializing the documents. In YAML and JSON, this option is not available yet. +
 *Optional*.
 
 [tabs]
@@ -834,7 +834,7 @@ Kotlin::
 --
 ======
 
-a| *JSON mapper*: Configuration of the JSON mapper deserializing the documents. In YAML and JSON, this option is not available yet. +
+a| *JSON mapper*: Configuration of the builder of the Jackson `JsonMapper` deserializing the documents. In YAML and JSON, this option is not available yet. +
 *Optional*.
 
 [tabs]
@@ -1702,6 +1702,7 @@ The following specificities apply to the data read from Elasticsearch:
   The percentages having a zero right after the decimal separator were stored under an ambiguous name by the former versions of QALIPSIS (`percentile_905` for 90.05 %): these values are listed under their raw name and are not displayed as percentiles. The durations of the timers are expressed in microseconds.
 * The fields of the events are `level`, `message`, `error`, `stack-trace`, `boolean`, `number`, `date`, `duration` (in seconds), `point`, `numeric-range`, `values` and `value`.
 * The values of the tags and the names are stored in lowercase by the index templates: the tag values proposed in the data series designer are in lowercase, and the filters on them are case-insensitive.
+* The index templates accept dates with up to nine fractional digits (nanoseconds), as produced by Java 25 on Linux. The publishers update the templates when they start: the indices created by a former version of QALIPSIS keep their former mapping, which only accepts up to six digits.
 * The records listed in the reports are read from the `_source` of the documents: keep `store-source` enabled on the publishers (default).
 * The meters of a data series are not aggregated again: the values of the snapshots are displayed as published.
 * The standard deviation of the events is the sample standard deviation, as with the other storages: it has no value for a time-bucket containing a single record.

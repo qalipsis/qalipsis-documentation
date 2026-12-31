@@ -9,7 +9,7 @@ xref:get-started/developers.adoc[bootstrap project and the Gradle plugin].
 
 The command line arguments described in this page are the same for all the forms. The examples use the Java archive
 of a project, `java -jar my-project-qalipsis.jar`: with the QALIPSIS image, replace it with
-`docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest`.
+`docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest-java25`.
 
 == General considerations
 
@@ -26,7 +26,7 @@ pass the command line arguments after the name of the image:
 
 [source,shell]
 ----
-docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" -v "$(pwd)/config:/app/config:ro" ghcr.io/qalipsis/qalipsis:latest <command-line-arguments>
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" -v "$(pwd)/config:/app/config:ro" ghcr.io/qalipsis/qalipsis:latest-java25 <command-line-arguments>
 ----
 
 The scenarios of `/app/scenarios` are loaded at start, without the option `--scenario-file`.
@@ -36,7 +36,7 @@ See xref:get-started/qalipsis-image.adoc[] for all the details.
 
 By default when using the bootstrap project, QALIPSIS is assembled as a JAR file that can be executed using Java. You can find the JAR file in the `build/libs` directory of your project, with the name of your project and ending with `-qalipsis.jar`.
 
-In order to execute QALIPSIS, you need to have Java 11 or later installed on your system. Please refer to the documentation of your operating system to install the Java in the requested version.
+In order to execute QALIPSIS, you need to have Java 25 or later installed on your system. Please refer to the documentation of your operating system to install the Java in the requested version.
 
 Once you installed Java, you can start QALIPSIS using the following command, where <command-line-arguments> are the arguments you want to pass to QALIPSIS, such as the configuration parameters, the execution mode, the scenarios to run, etc.:
 
@@ -51,7 +51,7 @@ It is also possible to package a project into a ZIP archive containing a distrib
 
 [WARNING]
 ====
-Having Java 11 or later installed on your system is still required to run QALIPSIS from a ZIP archive.
+Having Java 25 or later installed on your system is still required to run QALIPSIS from a ZIP archive.
 ====
 
 Once you copied the archive and uncompress it, you can start QALIPSIS from the folder where it
@@ -195,7 +195,7 @@ When you use the xref:get-started/qalipsis-image.adoc[QALIPSIS image], mount the
 
 [source,shell]
 ----
-docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest --autostart
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest-java25 --autostart
 ----
 
 To load files from another folder of the container, combine `--scenario-file` with `--scenario-file-only`, otherwise

@@ -13,7 +13,7 @@ compiled and packaged before their execution. See xref:get-started/yaml-or-kotli
 
 You need:
 
-* Java 11 or later;
+* Java 25 or later, also to run Gradle;
 * the knowledge of Kotlin and Gradle;
 * an IDE such as IntelliJ IDEA or Visual Studio Code.
 

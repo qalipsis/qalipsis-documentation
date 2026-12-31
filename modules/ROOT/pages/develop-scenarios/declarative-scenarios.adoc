@@ -174,7 +174,7 @@ fun checkout(@ScenarioParameter("load.minions", defaultValue = "100") minions: I
 
 [source,shell]
 ----
-docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest --autostart -c load.minions=5000
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest-java25 --autostart -c load.minions=5000
 ----
 
 [cols="1,2", options="header"]
@@ -514,7 +514,7 @@ Verify your files without running any campaign with the option `--validate`:
 
 [source,shell]
 ----
-docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest --validate
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest-java25 --validate
 ----
 
 With the Java archive of a project, pass the files and ignore the scenarios of the project:

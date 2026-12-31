@@ -6,7 +6,7 @@ You need nothing but https://docs.docker.com/get-docker/[Docker, window=_blank]:
 
 [source,shell]
 ----
-docker pull ghcr.io/qalipsis/qalipsis:latest
+docker pull ghcr.io/qalipsis/qalipsis:latest-java25
 ----
 
 == Content of the image
@@ -18,9 +18,13 @@ docker pull ghcr.io/qalipsis/qalipsis:latest
 
 The tags of the image are:
 
-* `<version>`, for example `0.19.a`, for a given version of QALIPSIS and its plugins;
+* `<version>`, for example `0.19.b`, for a given version of QALIPSIS and its plugins;
 * `latest`, for the latest released version;
 * `snapshot`, for the version in development.
+
+Each tag also exists with the version of Java of the image, for example `0.19.b-java25`, `latest-java25` or
+`snapshot-java25`: the images of different versions of Java never replace each other. QALIPSIS 0.19 runs on Java 25:
+use the tags ending with `-java25`, as in the examples of this documentation.
 
 The image runs on the `amd64` and `arm64` architectures.
 
@@ -47,7 +51,7 @@ load:
 +
 [source,shell]
 ----
-docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest --autostart
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest-java25 --autostart
 ----
 
 QALIPSIS loads all the files with the extension `yaml`, `yml` or `json` of the folder `/app/scenarios` of the
@@ -63,14 +67,14 @@ the line and the column of the faulty value:
 
 [source,shell]
 ----
-docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest --validate
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest-java25 --validate
 ----
 
 The option `--step-types` lists the types of steps that the scenarios can use:
 
 [source,shell]
 ----
-docker run --rm ghcr.io/qalipsis/qalipsis:latest --step-types
+docker run --rm ghcr.io/qalipsis/qalipsis:latest-java25 --step-types
 ----
 
 == Configure the execution
@@ -82,7 +86,7 @@ xref:develop-scenarios/declarative-scenarios.adoc#_configuration_properties[conf
 +
 [source,shell]
 ----
-docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest \
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest-java25 \
   --autostart -c shop.url=https://shop.test.example.com -c campaign.minions-factor=2
 ----
 * with environment variables, the secrets above all, for example `-e QALIPSIS_SECRETS_SHOP_API_TOKEN=...`;
@@ -91,7 +95,7 @@ docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsi
 [source,shell]
 ----
 docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" -v "$(pwd)/config:/app/config:ro" \
-  ghcr.io/qalipsis/qalipsis:latest --autostart
+  ghcr.io/qalipsis/qalipsis:latest-java25 --autostart
 ----
 
 See xref:up-and-running/configuration/provide-configuration.adoc[Provide configuration] for all the means.
@@ -136,7 +140,7 @@ http://localhost:8400 in your browser.
 
 [source,shell]
 ----
-docker run --rm -p 8400:8400 -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest --gui
+docker run --rm -p 8400:8400 -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest-java25 --gui
 ----
 
 See xref:gui/gui.adoc[GUI] to start and follow the campaigns from the browser.
@@ -148,8 +152,8 @@ pass the role `head` or `factory` as the first argument, and mount the scenarios
 
 [source,shell]
 ----
-docker run --rm ghcr.io/qalipsis/qalipsis:latest head --autostart <command-line-arguments>
-docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest factory <command-line-arguments>
+docker run --rm ghcr.io/qalipsis/qalipsis:latest-java25 head --autostart <command-line-arguments>
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest-java25 factory <command-line-arguments>
 ----
 
 The cluster requires the shared infrastructure described in
@@ -171,7 +175,7 @@ The clients of IBM MQ are not distributed with the image, because of their licen
 
 [source,dockerfile]
 ----
-FROM ghcr.io/qalipsis/qalipsis:latest
+FROM ghcr.io/qalipsis/qalipsis:latest-java25
 COPY com.ibm.mq.jakarta.client-9.4.5.1.jar /app/libs/
 ----
 

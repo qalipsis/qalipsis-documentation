@@ -18,7 +18,7 @@ Steps in YAML and JSON::
 `kafka.consume`, `kafka.produce`, defaults `kafka`.
 
 Client library::
-Apache Kafka Client: refer to https://kafka.apache.org/documentation/#api[Kafka API].
+Apache Kafka Client: refer to https://kafka.apache.org/documentation/#api[Kafka API]. The plugin uses the Kafka clients 4, which connect to brokers in version 2.1 or later.
 
 Example scenarios combining the Kafka steps are provided on GitHub, https://github.com/qalipsis/qalipsis-examples/tree/main/kafka/src/main/kotlin[in Kotlin, window=_blank] and https://github.com/qalipsis/qalipsis-examples/tree/main/kafka/scenarios[in YAML, window=_blank].
 

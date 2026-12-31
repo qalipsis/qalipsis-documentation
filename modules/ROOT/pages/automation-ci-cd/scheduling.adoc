@@ -84,7 +84,7 @@ With the xref:get-started/qalipsis-image.adoc[QALIPSIS image], mount the folders
 
 [source,bash]
 ----
-0 2 * * * docker run --rm -v /path/to/scenarios:/app/scenarios:ro -v /path/to/config:/app/config:ro ghcr.io/qalipsis/qalipsis:latest --autostart >> /var/log/qalipsis/cron.log 2>&1
+0 2 * * * docker run --rm -v /path/to/scenarios:/app/scenarios:ro -v /path/to/config:/app/config:ro ghcr.io/qalipsis/qalipsis:latest-java25 --autostart >> /var/log/qalipsis/cron.log 2>&1
 ----
 
 === Best Practices

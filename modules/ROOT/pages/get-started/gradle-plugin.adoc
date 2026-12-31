@@ -24,8 +24,10 @@ image:https://img.shields.io/gradle-plugin-portal/v/io.qalipsis.bootstrap?style=
 === Requirements
 
 * Gradle 8.14 or later; Gradle 9 is recommended.
-* Java 11 or later to run Gradle 8, Java 17 or later to run Gradle 9.
-* Kotlin 2.3 or later: the QALIPSIS libraries are compiled with Kotlin 2.3. The bootstrap plugin applies the matching
+* Java 25 or later to run Gradle: the QALIPSIS libraries are compiled for Java 25, and the annotation processors that
+  generate the code of your scenarios run in the Gradle JVM. The plugin stops the build with an explicit message when
+  Gradle runs with an older version of Java. In IntelliJ IDEA, select Java 25 as Gradle JVM in the settings of Gradle.
+* Kotlin 2.4 or later: the QALIPSIS libraries are compiled with Kotlin 2.4. The bootstrap plugin applies the matching
   version of the Kotlin Gradle plugin to your project; if you declare the Kotlin plugin yourself, do not use an older
   version.
 

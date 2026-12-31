@@ -18,7 +18,7 @@ Steps in YAML and JSON::
 `jackson.csvToMap`, `jackson.csvToList`, `jackson.jsonToMap`.
 
 Client library::
-JsonMapper: refer to http://fasterxml.github.io/jackson-databind/javadoc/2.11/com/fasterxml/jackson/databind/json/JsonMapper.html[FasterXML].
+Jackson 3 (`tools.jackson`): refer to https://github.com/FasterXML/jackson-databind[jackson-databind]. The annotations keep their package `com.fasterxml.jackson.annotation`.
 
 Each step below is described with its configuration, its output and its examples, in YAML or JSON and in Kotlin side by side. In a xref:develop-scenarios/declarative-scenarios.adoc[declarative scenario], the options are written as properties, whose values can be xref:develop-scenarios/declarative-scenarios.adoc#_expressions[expressions]. Select your format once in any example, and it applies to all of them.
 
@@ -968,7 +968,7 @@ encoding(Charsets.UTF_16)
 --
 ======
 
-a| *JSON mapper*: Additional configuration of the `JsonMapper` reading the items. The modules `KotlinModule`, `JavaTimeModule`, `Jdk8Module` and `BeanIntrospectionModule` are already registered, and the configuration is applied on top of them. In YAML and JSON, this option is not available yet. +
+a| *JSON mapper*: Configuration of the builder of the `JsonMapper` reading the items. The module `KotlinModule` is registered before the block is applied; Jackson 3 supports the Java time and JDK 8 types natively. In YAML and JSON, this option is not available yet. +
 *Optional*.
 
 [tabs]
@@ -1137,7 +1137,7 @@ encoding(Charsets.UTF_16)
 --
 ======
 
-a| *JSON mapper*: Additional configuration of the `JsonMapper` reading the items. The modules `KotlinModule`, `JavaTimeModule`, `Jdk8Module` and `BeanIntrospectionModule` are already registered, and the configuration is applied on top of them. +
+a| *JSON mapper*: Configuration of the builder of the `JsonMapper` reading the items. The module `KotlinModule` is registered before the block is applied; Jackson 3 supports the Java time and JDK 8 types natively. +
 *Optional*.
 
 [tabs]
@@ -1296,7 +1296,7 @@ encoding("ISO-8859-1")
 --
 ======
 
-a| *XML mapper*: Additional configuration of the `XmlMapper` reading the items. The modules `KotlinModule`, `JavaTimeModule`, `Jdk8Module` and `BeanIntrospectionModule` are already registered, and the configuration is applied on top of them. +
+a| *XML mapper*: Configuration of the builder of the `XmlMapper` reading the items. The module `KotlinModule` is registered before the block is applied; Jackson 3 supports the Java time and JDK 8 types natively. +
 *Optional*.
 
 [tabs]
@@ -1392,7 +1392,7 @@ The `jsonize` step converts its input into a JSON text and pushes it to the next
 |===
 | Option
 
-a| *JSON mapper*: Configuration of the builder of the `JsonMapper` serializing the input. The modules `KotlinModule`, `JavaTimeModule`, `Jdk8Module` and `BeanIntrospectionModule` are already registered, and the block is applied on top of them. +
+a| *JSON mapper*: Configuration of the builder of the `JsonMapper` serializing the input. The module `KotlinModule` is registered before the block is applied; Jackson 3 supports the Java time and JDK 8 types natively. The dates are written as timestamps unless the block changes it. +
 *Optional*.
 
 [tabs]
@@ -1486,7 +1486,7 @@ Kotlin::
 --
 ======
 
-a| *JSON mapper*: Configuration of the builder of the `JsonMapper` deserializing the input. The modules `KotlinModule`, `JavaTimeModule`, `Jdk8Module` and `BeanIntrospectionModule` are already registered, and the block is applied on top of them. +
+a| *JSON mapper*: Configuration of the builder of the `JsonMapper` deserializing the input. The module `KotlinModule` is registered before the block is applied; Jackson 3 supports the Java time and JDK 8 types natively. +
 *Optional*.
 
 [tabs]

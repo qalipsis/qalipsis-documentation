@@ -8,7 +8,7 @@ In this quickstart guide, you will learn how to test a very simple echo-like HTT
 Before starting, you need:
 
 * A general understanding of the xref:core-concepts.adoc[QALIPSIS Core Concepts].
-* Java 11 SDK or above installed on your system.
+* Java 25 SDK or above installed on your system.
 * Docker installed on your system.
 
 
