@@ -57,8 +57,7 @@ A simple scenario configuration includes the following:
 [source,kotlin,linenumbers]
 ----
 plugins {
-    kotlin("jvm")
-    kotlin("kapt")
+    id("io.qalipsis.bootstrap") version "..."
 }
 ----
 

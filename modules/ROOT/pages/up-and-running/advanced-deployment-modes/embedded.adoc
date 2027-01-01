@@ -5,13 +5,17 @@ Before you start, make sure you have read the benefits and limitations of the em
 
 It requires only three steps:
 
-. Add the dependencies needed to run QALIPSIS and develop your scenario.
+. Add the dependencies needed to run QALIPSIS and develop your scenario. The processors of QALIPSIS and Micronaut run
+with https://kotlinlang.org/docs/ksp-overview.html[KSP, window=_blank]: apply the plugin `com.google.devtools.ksp` to your
+project.
 +
 [source,kotlin,linenumbers]
 ----
 dependencies {
     implementation(platform("io.qalipsis:qalipsis-platform:<version>"))
-    kapt("io.qalipsis:api-processors")
+    ksp(platform("io.qalipsis:qalipsis-platform:<version>"))
+    ksp("io.micronaut:micronaut-inject-kotlin")
+    ksp("io.qalipsis:qalipsis-api-processors")
     
     runtimeOnly("io.qalipsis:head")
     runtimeOnly("io.qalipsis:factory")
@@ -84,7 +88,9 @@ Alternately, you can use the following method:
 ----
 dependencies {
     implementation(platform("io.qalipsis:qalipsis-platform:<version>"))
-    kapt("io.qalipsis:api-processors")
+    ksp(platform("io.qalipsis:qalipsis-platform:<version>"))
+    ksp("io.micronaut:micronaut-inject-kotlin")
+    ksp("io.qalipsis:qalipsis-api-processors")
 
     runtimeOnly("io.qalipsis:head")
     runtimeOnly("io.qalipsis:factory")

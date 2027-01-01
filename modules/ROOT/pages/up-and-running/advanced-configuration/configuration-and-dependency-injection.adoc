@@ -4,7 +4,7 @@ QALIPSIS relies on the https://docs.micronaut.io/latest/guide/index.html#ioc[Dep
 
 NOTE: The dependency injection only applies to the scenarios written in Kotlin. A xref:develop-scenarios/declarative-scenarios.adoc[declarative scenario] in YAML or JSON reads the configuration with the function `config`, as shown in <<_injecting_configuration,the example below>>.
 
-WARNING: Ensure you have the following dependency in the project where your beans or factories are compiled: `kapt("io.qalipsis:qalipsis-api-processors:{revnumber}")`
+WARNING: Ensure the processors of QALIPSIS and Micronaut run on the project where your beans or factories are compiled. The xref:get-started/gradle-plugin.adoc#_annotation_processing[QALIPSIS Gradle plugin] declares them; otherwise, declare `ksp("io.micronaut:micronaut-inject-kotlin")` and `ksp("io.qalipsis:qalipsis-api-processors:{revnumber}")`.
 
 == Injecting a singleton bean
 

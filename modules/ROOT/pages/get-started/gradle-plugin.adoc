@@ -37,6 +37,23 @@ plugins {
 }
 ----
 
+=== Annotation processing
+
+QALIPSIS and Micronaut generate code from the annotations of your scenarios and beans at compile time. The bootstrap
+plugin applies https://kotlinlang.org/docs/ksp-overview.html[KSP, window=_blank] (Kotlin Symbol Processing) and
+declares the processors of QALIPSIS and Micronaut in the configuration `ksp`: you do not need to declare them yourself.
+
+If your project still relies on KAPT, for example for a processor that only supports KAPT, set the Gradle property
+`qalipsis.kapt` to `true`, typically in the `gradle.properties` of your project:
+
+[source,properties]
+----
+qalipsis.kapt=true
+----
+
+The processors are then declared in the configuration `kapt`. KAPT is deprecated: the build logs a warning, and the
+support of KAPT will be removed in a later version.
+
 === With the Cloud plugin
 
 The cloud plugin enables publishing scenarios to and triggering campaigns in the QALIPSIS cloud environment.
