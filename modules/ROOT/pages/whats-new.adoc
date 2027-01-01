@@ -17,6 +17,22 @@ Feedback on this release, including bugs and suggested enhancements, is welcome 
 
 All the public versions of QALIPSIS OSS are available on the https://mvnrepository.com/artifact/io.qalipsis/qalipsis-platform/versions[Maven central repository].
 
+=== v0.19.0 — not released yet
+
+==== Breaking changes
+
+- **Scenarios and serializers compiled with a previous version are no longer found** — the generated scenario loaders
+  and serialization wrappers are now declared in the standard service files
+  `META-INF/services/io.qalipsis.api.scenario.ScenarioLoader` and
+  `META-INF/services/io.qalipsis.api.serialization.SerialFormatWrapper`, and loaded with the Java `ServiceLoader`, on
+  the JVM as in a native image. The former resource folders `META-INF/services/qalipsis/scenarios` and
+  `META-INF/services/qalipsis/serializers` are neither generated nor read anymore. Rebuild your scenarios, and the
+  libraries declaring classes annotated with `@Serializable`, with the QALIPSIS Gradle plugin and the annotation
+  processors of this version: a project compiled with a previous version starts without any scenario.
+- **Providers of scenarios** — the implementations of `io.qalipsis.api.scenario.ScenarioLoaderProvider` are declared
+  in `META-INF/services/io.qalipsis.api.scenario.ScenarioLoaderProvider` instead of
+  `META-INF/services/qalipsis/scenarioLoaderProviders`. Rename the file if you declare your own providers.
+
 === v0.18.i — 2026-12-26
 
 ==== Security
