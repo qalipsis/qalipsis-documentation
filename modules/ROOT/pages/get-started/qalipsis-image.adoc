@@ -22,6 +22,9 @@ The tags of the image are:
 * `latest`, for the latest released version;
 * `snapshot`, for the version in development.
 
+Each tag also exists with the suffix `-native`, such as `latest-native`, for the same content compiled as a native executable,
+which starts almost immediately. See xref:up-and-running/jvm-or-native.adoc[] for its limits.
+
 The image runs on the `amd64` and `arm64` architectures.
 
 == Execute a first scenario

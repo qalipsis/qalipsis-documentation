@@ -44,9 +44,17 @@ and it applies to all of them.
 | Yes, added to the classpath
 | No, the content of the executable is fixed
 
+| Plugins
+| All
+| All, already included, with the clients of ActiveMQ, Artemis, AMQP and Amazon SQS. IBM MQ is not supported.
+
 | Classes loaded by name in the configuration or the scenarios, such as a custom deserializer
 | Yes
-| Only the ones provided by QALIPSIS
+| Only the ones provided by QALIPSIS and by the clients of the plugins
+
+| Files read from the classpath (`classpath:`)
+| Yes
+| Only the ones provided by QALIPSIS: use a path to the file instead
 
 | Systems
 | Any system with Java 25
@@ -71,8 +79,7 @@ Native::
 --
 [source,shell]
 ----
-docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis-native:<version> \
-  --autostart -f /app/scenarios
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest-native --autostart
 ----
 
 Or, without Docker:
@@ -99,7 +106,7 @@ options of the JVM, such as `java -Xmx2g -jar my-project-qalipsis.jar`.
 Native::
 +
 --
-The executable accepts the option `-Xmx` as an argument. Without it, the heap can use up to 80 % of the memory of
+The native image reads the same variables. The executable itself accepts the option `-Xmx` as an argument. Without it, the heap can use up to 80 % of the memory of
 the machine or container.
 
 [source,shell]
@@ -112,8 +119,7 @@ the machine or container.
 == Run a cluster
 
 The roles `head` and `factory` are passed as the first argument to both forms, see
-xref:up-and-running/advanced-deployment-modes/cluster.adoc[Cluster]. The native image also contains a smaller executable
-with the head only:
+xref:up-and-running/advanced-deployment-modes/cluster.adoc[Cluster]:
 
 [tabs]
 ======
@@ -131,7 +137,10 @@ Native::
 --
 [source,shell]
 ----
-docker run --rm --entrypoint /app/qalipsis-head ghcr.io/qalipsis/qalipsis-native:<version> <command-line-arguments>
+docker run --rm ghcr.io/qalipsis/qalipsis:latest-native head <command-line-arguments>
 ----
 --
 ======
+
+The image `ghcr.io/qalipsis/qalipsis-native:<version>` is a smaller alternative without any plugin. It also contains an
+executable with the head only, `/app/qalipsis-head`.
