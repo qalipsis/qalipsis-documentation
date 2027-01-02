@@ -379,3 +379,61 @@ tasks {
     }
 }
 ----
+
+[#_native]
+== Compiling your project as a native executable
+
+Your project can be executed by the JVM, or compiled in advance as a native executable, which starts almost immediately and
+needs no Java. See xref:up-and-running/jvm-or-native.adoc[JVM or native] to choose between them.
+
+The executable contains your Kotlin scenarios and the QALIPSIS plugins selected in your project. Scenarios in YAML or JSON are
+read from the files passed with the option `-f`.
+It is compiled either by GraalVM on your machine, or in a container:
+
+[cols="2,2,3", options="header"]
+|===
+| Task | Requirement | Executable
+
+| `nativeCompile`
+| https://www.graalvm.org/[GraalVM 25, window=_blank], in the folder of the environment variable `GRAALVM_HOME`
+| For the system of your machine, in `build/native/nativeCompile`
+
+| `nativeCompileInContainer`
+| Docker
+| For Linux, in `build/native/nativeCompileInContainer`
+|===
+
+[source,shell]
+----
+./gradlew nativeCompile
+./build/native/nativeCompile/my-project --autostart -s my-scenario
+----
+
+When libraries (`.so`, `.dylib` or `.dll`) are created next to the executable, keep them in the same folder.
+
+=== Set the memory of the compiler
+
+The compilation takes several minutes and uses up to 12 GB of memory by default. Docker needs at least as much for
+`nativeCompileInContainer`. Change the limit in the file `gradle.properties`, notably when your project uses many plugins:
+
+[source,properties]
+----
+qalipsis.native.memory=16g
+----
+
+=== Configure the compilation
+
+Both tasks use the options of the https://graalvm.github.io/native-build-tools/latest/gradle-plugin.html[Gradle plugin of GraalVM, window=_blank],
+which is applied with the Bootstrap plugin. For example, in `build.gradle.kts`:
+
+[source,kotlin,linenumbers]
+----
+graalvmNative.binaries.named("main") {
+    imageName.set("my-load-test")
+    quickBuild.set(true) // <1>
+}
+----
+<1> Compiles faster, but the executable is less optimized: use it during the development only.
+
+The classes of your project or of additional libraries that are only used by reflection, for example to read JSON, have to
+be described with the https://www.graalvm.org/latest/reference-manual/native-image/metadata/[reachability metadata of GraalVM, window=_blank].

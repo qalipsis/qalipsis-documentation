@@ -38,15 +38,16 @@ and it applies to all of them.
 
 | Scenarios in Kotlin
 | Yes
-| No
+| Yes, when xref:get-started/gradle-plugin.adoc#_native[your project is compiled as a native executable]. The executables
+and images provided by QALIPSIS only support YAML and JSON.
 
 | Additional libraries, such as the client of a broker or your own plugins
 | Yes, added to the classpath
-| No, the content of the executable is fixed
+| Only when they are part of your own project, compiled as a native executable: the content of an executable is fixed
 
 | Plugins
 | All
-| All, already included, with the clients of ActiveMQ, Artemis, AMQP and Amazon SQS. IBM MQ is not supported.
+| All, already included in the executables provided by QALIPSIS, with the clients of ActiveMQ, Artemis, AMQP and Amazon SQS. IBM MQ is not supported.
 
 | Classes loaded by name in the configuration or the scenarios, such as a custom deserializer
 | Yes
