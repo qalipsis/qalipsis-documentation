@@ -19,6 +19,12 @@ All the public versions of QALIPSIS OSS are available on the https://mvnreposito
 
 === v0.19.0 — not released yet
 
+==== Highlights
+
+- **Native executables** — QALIPSIS is also available as GraalVM native executables and Docker images, which need no Java
+  and start almost immediately, to run declarative scenarios on Linux, Windows and macOS. See
+  xref:up-and-running/jvm-or-native.adoc[].
+
 ==== Breaking changes
 
 - **Scenarios and serializers compiled with a previous version are no longer found** — the generated scenario loaders

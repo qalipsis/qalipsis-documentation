@@ -15,6 +15,7 @@
 
 * xref:up-and-running/up-and-running.adoc[QALIPSIS up and running]
 ** xref:up-and-running/choose-deployment-mode.adoc[]
+** xref:up-and-running/jvm-or-native.adoc[]
 ** xref:up-and-running/build-containers.adoc[]
 ** xref:up-and-running/amendable.adoc[]
 ** Advanced execution modes

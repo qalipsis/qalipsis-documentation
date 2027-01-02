@@ -6,6 +6,8 @@ QALIPSIS can be executed in several forms:
 scenarios in YAML or JSON with nothing to install but Docker. *We recommend it to start with QALIPSIS.*
 * the Java archive, the distribution archive or the Docker image of your own Kotlin project, created with the
 xref:get-started/developers.adoc[bootstrap project and the Gradle plugin].
+* a *native executable*, which starts almost immediately and needs no Java, to execute scenarios in YAML or JSON. See
+xref:up-and-running/jvm-or-native.adoc[] for the differences.
 
 The command line arguments described in this page are the same for all the forms. The examples use the Java archive
 of a project, `java -jar my-project-qalipsis.jar`: with the QALIPSIS image, replace it with

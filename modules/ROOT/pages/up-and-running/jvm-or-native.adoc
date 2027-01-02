@@ -1,0 +1,137 @@
+= JVM or native [.badge.oss]## ##[.badge.commercial]## ##
+
+QALIPSIS is distributed in two forms:
+
+* For the *JVM*: Java libraries executed by a Java virtual machine, which is installed on your system or part of the
+Docker image. It is the form of the xref:get-started/qalipsis-image.adoc[QALIPSIS image] and of your own Kotlin projects.
+* As a *native executable*: QALIPSIS compiled in advance to the machine code of your system with
+https://www.graalvm.org/[GraalVM, window=_blank]. It needs no Java.
+
+We recommend the JVM: it supports all the features, plugins and libraries. Choose the native executable when
+the time to start or the absence of Java matters more, for example to run short campaigns of declarative scenarios in a
+CI/CD pipeline.
+
+Both forms accept the same command line arguments, configuration and declarative scenarios. When they differ, the examples of the documentation are given for both: select your form once in any example,
+and it applies to all of them.
+
+== Comparison
+
+[cols="2,2,2", options="header"]
+|===
+| | JVM | Native
+
+| Requirement
+| Java 25, or Docker
+| None, or Docker
+
+| Start
+| A few seconds
+| Almost immediate
+
+| Long campaigns with a high load
+| Best performance: the JVM optimizes the code while it runs
+| The code is not optimized further at runtime
+
+| Scenarios in YAML or JSON
+| Yes
+| Yes
+
+| Scenarios in Kotlin
+| Yes
+| No
+
+| Additional libraries, such as the client of a broker or your own plugins
+| Yes, added to the classpath
+| No, the content of the executable is fixed
+
+| Classes loaded by name in the configuration or the scenarios, such as a custom deserializer
+| Yes
+| Only the ones provided by QALIPSIS
+
+| Systems
+| Any system with Java 25
+| Linux (amd64, arm64), Windows (amd64), macOS (arm64)
+|===
+
+== Execute QALIPSIS
+
+[tabs]
+======
+JVM::
++
+--
+[source,shell]
+----
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis:latest --autostart
+----
+--
+
+Native::
++
+--
+[source,shell]
+----
+docker run --rm -v "$(pwd)/scenarios:/app/scenarios:ro" ghcr.io/qalipsis/qalipsis-native:<version> \
+  --autostart -f /app/scenarios
+----
+
+Or, without Docker:
+
+[source,shell]
+----
+./qalipsis --autostart -f scenarios/
+----
+--
+======
+
+[#_memory]
+== Set the memory
+
+[tabs]
+======
+JVM::
++
+--
+The QALIPSIS image reads the variables `QALIPSIS_MAX_HEAP` and `QALIPSIS_MIN_HEAP`. For your own projects, use the
+options of the JVM, such as `java -Xmx2g -jar my-project-qalipsis.jar`.
+--
+
+Native::
++
+--
+The executable accepts the option `-Xmx` as an argument. Without it, the heap can use up to 80 % of the memory of
+the machine or container.
+
+[source,shell]
+----
+./qalipsis -Xmx2g --autostart -f scenarios/
+----
+--
+======
+
+== Run a cluster
+
+The roles `head` and `factory` are passed as the first argument to both forms, see
+xref:up-and-running/advanced-deployment-modes/cluster.adoc[Cluster]. The native image also contains a smaller executable
+with the head only:
+
+[tabs]
+======
+JVM::
++
+--
+[source,shell]
+----
+docker run --rm ghcr.io/qalipsis/qalipsis:latest head <command-line-arguments>
+----
+--
+
+Native::
++
+--
+[source,shell]
+----
+docker run --rm --entrypoint /app/qalipsis-head ghcr.io/qalipsis/qalipsis-native:<version> <command-line-arguments>
+----
+--
+======
